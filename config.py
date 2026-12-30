@@ -5,6 +5,7 @@ config.py — Tüm uygulama ayarları
 
 import os
 import logging
+import re
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -12,15 +13,18 @@ load_dotenv()
 # ─── Logging ────────────────────────────────────────────────────────────────
 LOG_PATH = os.getenv("LOG_PATH", "bot.log")
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
-    handlers=[
-        logging.FileHandler(LOG_PATH, encoding="utf-8"),
-        logging.StreamHandler(),
-    ],
-)
+
+class _TokenHidingFormatter(logging.Formatter):
+    """Telegram adresleri token icerir; istek ve hata kayitlarinda acik yazilmasin."""
+    def format(self, record):
+        return re.sub(r"\d{6,}:[A-Za-z0-9_-]{30,}", "TOKEN_GIZLI", super().format(record))
+
+
+_handlers = [logging.FileHandler(LOG_PATH, encoding="utf-8"), logging.StreamHandler()]
+for _handler in _handlers:
+    _handler.setFormatter(_TokenHidingFormatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S"))
+logging.basicConfig(level=logging.INFO, handlers=_handlers)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # Her polling istegini tek tek yazmasin.
 logger = logging.getLogger("config")
 
 # ─── Telegram ───────────────────────────────────────────────────────────────

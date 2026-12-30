@@ -88,7 +88,7 @@ venv/bin/python tools/audit_programs.py
 venv/bin/python tools/audit_job_links.py
 ```
 
-Beklenen: 111 test başarılı; denetimde 95 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak kaynak üst üste 3 taramada okunamazsa Telegram uyarısı gelir (`SOURCE_ALERT_AFTER`), düzelince de haber verilir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
+Beklenen: 112 test başarılı; denetimde 95 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak kaynak üst üste 3 taramada okunamazsa Telegram uyarısı gelir (`SOURCE_ALERT_AFTER`), düzelince de haber verilir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
 
 Denetimler rapor dosyalarını yeniden yazar. Bir sonraki `git pull` öncesinde 3. adımdaki `git restore` komutunu çalıştır.
 

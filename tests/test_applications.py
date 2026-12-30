@@ -3,8 +3,10 @@ import ast
 import asyncio
 from datetime import date, datetime, timedelta, timezone
 import importlib.util
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -277,6 +279,19 @@ class ApplicationTests(unittest.TestCase):
         self.db.cleanup_old_jobs(30)
         self.assertIsNone(self.db.get_job("b"))
         self.assertEqual([(j["title"], j["status"]) for j in self.db.applications()], [("eski a", "applied")])
+
+    def test_token_is_never_written_to_the_log(self):
+        token = "1234567890:" + "Aa-_" * 9
+        code = ("import logging, config\n"
+                f"url = 'https://api.telegram.org/bot{token}/getMe'\n"
+                "logging.getLogger('x').error('istek %s', url)\n"
+                "try:\n    raise OSError(url)\nexcept OSError:\n    logging.getLogger('x').exception('hata')\n"
+                "logging.getLogger('httpx').info('istek %s', url)\n")
+        log = Path(self.tmp.name) / "bot.log"
+        run = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**os.environ, "LOG_PATH": str(log)}, capture_output=True, check=True)
+        for text in (log.read_text(encoding="utf-8"), run.stderr.decode("utf-8", "replace")):
+            self.assertNotIn(token, text)
+            self.assertEqual(text.count("TOKEN_GIZLI"), 2)  # httpx satiri hic yazilmaz.
 
     def test_buttons_work_during_first_scan(self):
         """Polling dugme olaylarini ister, kapaliyken basilanlari atmaz ve ilk taramayi beklemez."""
