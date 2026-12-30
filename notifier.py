@@ -17,6 +17,7 @@ from datetime import datetime
 import requests
 
 import config
+from watchlist import deadline_day
 
 logger = logging.getLogger("notifier")
 
@@ -24,7 +25,7 @@ TELEGRAM_API_BASE = "https://api.telegram.org/bot{token}/sendMessage"
 
 
 # ─── Mesaj Gönderici ────────────────────────────────────────────────────────
-def _send_message(text: str, parse_mode: str = "HTML", retry: int = 3) -> bool:
+def _send_message(text: str, parse_mode: str = "HTML", retry: int = 3, reply_markup: dict | None = None) -> bool:
     """
     Telegram Bot API'sine doğrudan HTTP POST ile mesaj gönderir.
     Thread-safe — APScheduler thread'lerinden güvenle çağrılabilir.
@@ -41,6 +42,8 @@ def _send_message(text: str, parse_mode: str = "HTML", retry: int = 3) -> bool:
         "parse_mode": parse_mode,
         "disable_web_page_preview": True,
     }
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
 
     for attempt in range(retry):
         try:
@@ -75,14 +78,74 @@ def _send_message(text: str, parse_mode: str = "HTML", retry: int = 3) -> bool:
     return False
 
 
+# ─── Başvuru Düğmeleri ──────────────────────────────────────────────────────
+STATUS_TEXT = {"applied": "✅ Başvuruldu", "reply": "📞 Dönüş geldi", "rejected": "❌ Olumsuz", "skipped": "⏭ Geçildi"}
+_CHOICES = {
+    "": [("✅ Başvurdum", "applied"), ("⏭ Geç", "skipped")],
+    "applied": [("📞 Dönüş geldi", "reply"), ("❌ Olumsuz", "rejected"), ("↩️ Geri al", "undo_applied")],
+    "reply": [("❌ Olumsuz", "reply_rejected"), ("↩️ Geri al", "undo_reply")],
+    "rejected": [("↩️ Geri al", "undo_rejected")],
+    "skipped": [("↩️ Geri al", "undo_skipped")],
+}
+
+
+def day_text(value) -> str:
+    """Tarihi GG.AA.YYYY yazar; okunamayan tarih için boş metin."""
+    return ".".join(reversed(deadline_day(value).split("-"))) if deadline_day(value) else ""
+
+
+def job_buttons(job_id: str, status: str = "", applied_at: str = "") -> dict:
+    """İlanın o anki durumuna göre basılabilecek düğmeler."""
+    rows = []
+    if status:
+        when = f" · {day_text(applied_at)}" if applied_at else ""
+        rows.append([{"text": STATUS_TEXT[status] + when, "callback_data": f"show:{job_id}"}])
+    rows.append([{"text": text, "callback_data": f"{action}:{job_id}"} for text, action in _CHOICES[status]])
+    return {"inline_keyboard": rows}
+
+
+def number_buttons(jobs: list[dict]) -> dict:
+    """Listedeki her ilan için, ilanı düğmeleriyle açan numara."""
+    numbers = [{"text": str(n), "callback_data": f"open:{job['id']}"} for n, job in enumerate(jobs, 1)]
+    return {"inline_keyboard": [numbers[i:i + 5] for i in range(0, len(numbers), 5)]}
+
+
+def _short(value, limit: int) -> str:
+    text = str(value or "")
+    return escape(text if len(text) <= limit else text[:limit - 1] + "…", quote=True)
+
+
+def send_job_list(heading: str, footer: str, jobs: list[dict]) -> bool:
+    """En fazla 10 ilanı tek mesajda, numaralı düğmelerle gönderir."""
+    lines = []
+    for number, job in enumerate(jobs, 1):
+        deadline = day_text(job.get("deadline"))
+        details = [_short(job.get("experience"), 60), "📍 " + _short(job.get("location") or "Belirtilmemiş", 40)]
+        if job.get("applied_at"):
+            details.append("başvuru " + day_text(job["applied_at"]))
+        elif deadline:
+            details.append(f"⏳ son başvuru {deadline}")
+        details.append(f'<a href="{escape(job.get("url") or "#", quote=True)}">ilana git</a>')
+        lines.append(f"{number}. <b>{_short(job.get('title'), 90)}</b> — {_short(job.get('company'), 40)}\n"
+                     + " · ".join(d for d in details if d))
+    result = _send_message(f"{heading}\n\n" + "\n\n".join(lines) + f"\n\n<i>{footer}</i>", reply_markup=number_buttons(jobs))
+    time.sleep(1.5)
+    return result
+
+
 # ─── İlan Bildirimi ─────────────────────────────────────────────────────────
-def send_job_alert(job: dict) -> bool:
+def send_job_alert(job: dict, job_id: str = "", saved: dict | None = None) -> bool:
     """
     Yeni iş ilanı bildirimi gönder.
+
+    job_id verilirse mesajın altına başvuru düğmeleri eklenir. saved, listeden açılan kayıtlı ilandır;
+    başlık ve düğmeler onun durumuna göre yazılır.
 
     Beklenen job anahtarları:
         title, company, location, source, url
     """
+    deadline = day_text(job.get("application_deadline"))
+    markup = job_buttons(job_id, *((saved["status"], saved["applied_at"]) if saved else ())) if job_id else None
     job = {k: escape(str(v), quote=True) for k, v in job.items()}
     source_emoji = {
         "linkedin": "💼",
@@ -100,20 +163,22 @@ def send_job_alert(job: dict) -> bool:
     }.get(job.get("source", "").lower(), job.get("source", "Bilinmiyor"))
 
     text = (
-        ("📣 <b>PROGRAM SAYFASI DEĞİŞTİ</b>\n" if job.get("source") == "program" else "🚀 <b>YENİ İLAN BULDUM!</b>\n")
+        ("📌 <b>KAYITLI İLAN</b>\n" if saved else "📣 <b>PROGRAM SAYFASI DEĞİŞTİ</b>\n" if job.get("source") == "program" else "🚀 <b>YENİ İLAN BULDUM!</b>\n")
         +
         "\n"
         f"{emoji} <b>Kaynak:</b> {source_display}\n"
         f"🏢 <b>Firma:</b> {job.get('company', 'Belirtilmemiş')}\n"
         f"👤 <b>Pozisyon:</b> {job.get('title', 'Belirtilmemiş')}\n"
         f"📍 <b>Konum:</b> {job.get('location', 'Belirtilmemiş')}\n"
+        + (f"🧭 <b>Deneyim:</b> {job['experience']}\n" if job.get("experience") else "")
+        + (f"⏳ <b>Son başvuru:</b> {deadline}\n" if deadline else "") +
         f"🎓 <b>Program:</b> {job.get('program', '') or '—'}\n"
         f"{job.get('note', '')}\n"
         "\n"
         f'<a href="{job.get("url", "#")}">📎 İlana Git / Başvur</a>'
     )
 
-    result = _send_message(text)
+    result = _send_message(text, reply_markup=markup)
     if result:
         logger.info("İlan bildirimi gönderildi: %s", job.get("title"))
     # Rate limit koruması: mesajlar arası 1.5 saniye bekle
@@ -155,6 +220,23 @@ def send_error_alert(source: str, error: Exception) -> bool:
     return result
 
 
+def send_source_alert(broken: list[dict], recovered: list[str]) -> bool:
+    """Bozulan ve düzelen kaynakları tek mesajda bildirir. Telegram sınırı için liste kısaltılır."""
+    limit = 15
+    parts = []
+    if broken:
+        lines = [f"  • <b>{escape(r['name'])}</b> — {escape(r['error'][:120])}" for r in broken[:limit]]
+        if len(broken) > limit:
+            lines.append(f"  • … ve {len(broken) - limit} kaynak daha")
+        parts.append(f"🚨 <b>{len(broken)} KAYNAK OKUNAMIYOR</b>\n" + "\n".join(lines)
+                     + "\n<i>Bu kaynaklardan ilan gelmiyor veya eksik geliyor. Düzelince haber verilecek.</i>")
+    if recovered:
+        names = [escape(n) for n in recovered[:limit]]
+        more = f" ve {len(recovered) - limit} kaynak daha" if len(recovered) > limit else ""
+        parts.append("✅ <b>Düzelen kaynaklar:</b> " + ", ".join(names) + more)
+    return _send_message("\n\n".join(parts)) if parts else True
+
+
 # ─── Durum Mesajı ───────────────────────────────────────────────────────────
 def send_status_message(stats: dict, interval: int) -> bool:
     """
@@ -181,6 +263,7 @@ def send_status_message(stats: dict, interval: int) -> bool:
         "\n"
         "📌 <b>Komutlar:</b>\n"
         "  /tara — Anlık tarama başlat\n"
+        "  /basvurular — Başvurularım ve dönüşler\n"
         "  /durum — Bu mesajı göster"
     )
     return _send_message(text)

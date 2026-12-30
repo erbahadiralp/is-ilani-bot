@@ -5,7 +5,7 @@ import json
 import logging
 import unittest
 from unittest.mock import Mock, patch
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import requests
 from scrapers.company_scraper import CompanyScraper, canonical, expired
@@ -182,6 +182,103 @@ class CompanySourcesTests(unittest.TestCase):
             with patch.object(self.scraper, "_get_request", return_value=response(c["url"], bad)), \
                  patch.object(self.scraper, "_detail", return_value={"description": "Python"}), self.assertRaises(ValueError):
                 self.scraper.scrape_company(c)
+
+    def test_successfactors_csb_explicit_empty_state_is_not_an_error(self):
+        c = {**self.company, "type": "successfactors_csb", "url": "https://careers.example.com"}
+        empty = '<div id="noresults">Şu anda "" ile eşleşen açık bir pozisyon yok.</div>'
+        with patch.object(self.scraper, "_get_request", return_value=response(c["url"], empty)):
+            self.assertEqual(self.scraper.scrape_company(c), [])
+        # Ilan baglantisi dururken bos durum metni kaynagi bos gostermemeli.
+        with patch.object(self.scraper, "_get_request", return_value=response(c["url"], empty + '<a href="/job/Java/7/">Java</a>')), \
+             self.assertRaises(ValueError):
+            self.scraper.scrape_company(c)
+
+    def test_successfactors_unify_pages_locales_and_rejects_incomplete_list(self):
+        c = {**self.company, "type": "successfactors_unify", "url": "https://careers.example.com", "facet_filters": {"jobLocationCountry": ["Turkey"]}}
+        def row(key):
+            return {"response": {"id": key, "unifiedStandardTitle": "Junior Java Developer", "urlTitle": "Junior-Java", "jobLocationShort": ["Istanbul, TUR "]}}
+        page = response("https://careers.example.com/search/", 'var CSRFToken = "abc";')
+        # Ikinci sayfadaki tekrar ve ikinci dildeki ayni ilan bir kez sayilir.
+        lists = [{"totalJobs": 3, "jobSearchResult": [row("1"), row("2")]}, {"totalJobs": 3, "jobSearchResult": [row("2"), row("3")]},
+                 {"totalJobs": 1, "jobSearchResult": [row("1")]}]
+        with patch.object(self.scraper, "_get_request", return_value=page), \
+             patch.object(self.scraper, "_detail", return_value={"description": "Yeni mezun Java geliştirici"}), \
+             patch("scrapers.company_scraper.requests.post", side_effect=[response(c["url"], x) for x in lists]) as post:
+            jobs = self.scraper.scrape_company(c)
+        self.assertEqual([j["url"] for j in jobs], ["https://careers.example.com/job/Junior-Java/" + k + "-tr_TR/" for k in "123"])
+        self.assertEqual(self.scraper.raw_count, 3)
+        self.assertEqual(post.call_args_list[1].kwargs["json"]["pageNumber"], 1)
+        self.assertEqual(post.call_args_list[0].kwargs["json"]["facetFilters"], {"jobLocationCountry": ["Turkey"]})
+        self.assertEqual(post.call_args_list[0].kwargs["headers"], {"x-csrf-token": "abc"})
+        with patch.object(self.scraper, "_get_request", return_value=page), \
+             patch("scrapers.company_scraper.requests.post", side_effect=lambda *a, **k: response(c["url"], {"totalJobs": 0})):
+            self.assertEqual(self.scraper.scrape_company(c), [])
+        for bad in [{"totalJobs": 5, "jobSearchResult": []}, {"error": "x"}]:
+            with patch.object(self.scraper, "_get_request", return_value=page), \
+                 patch("scrapers.company_scraper.requests.post", side_effect=lambda *a, **k: response(c["url"], bad)), self.assertRaises(ValueError):
+                self.scraper.scrape_company(c)
+        with patch.object(self.scraper, "_get_request", return_value=response("https://careers.example.com/search/", "<html></html>")), self.assertRaises(ValueError):
+            self.scraper.scrape_company(c)
+
+    def test_manatal_reads_all_pages_and_checks_count(self):
+        c = {**self.company, "type": "manatal", "url": "https://www.careers-page.com/test", "api_url": "https://www.careers-page.com/api/jobs/"}
+        def page(key, following):
+            return response(c["api_url"], {"count": 2, "next": following, "results": [{"hash": key, "position_name": "Junior Python Developer",
+                            "location_display": "Istanbul, Turkey", "description": "Python"}]})
+        with patch.object(self.scraper, "_get_request", side_effect=[page("A1", c["api_url"] + "?page=2"), page("A2", None)]):
+            jobs = self.scraper.scrape_company(c)
+        self.assertEqual([j["url"] for j in jobs], ["https://www.careers-page.com/test/job/A1", "https://www.careers-page.com/test/job/A2"])
+        for bad in [page("A1", None), page("A1", "https://other.example.com/")]:
+            with patch.object(self.scraper, "_get_request", return_value=bad), self.assertRaises(ValueError):
+                self.scraper.scrape_company(c)
+
+    def test_ashby_company_name_in_location_uses_configured_city(self):
+        c = {**self.company, "type": "ashby", "api_url": "https://api.ashbyhq.com/posting-api/job-board/test", "placeholder_locations": ["Test"], "location": "İstanbul"}
+        job = {"title": "Junior Data Engineer", "jobUrl": "https://jobs.ashbyhq.com/test/1"}
+        for place, expected in [("Test", ["İstanbul"]), ("London", [])]:
+            self.scraper._get_request = Mock(return_value=response(c["api_url"], {"jobs": [{**job, "location": place}]}))
+            self.assertEqual([j["location"] for j in self.scraper.scrape_company(c)], expected)
+
+    def test_short_structured_description_is_completed_from_page_body(self):
+        url = "https://example.com/careers/devops"
+        page = '<script type="application/ld+json">' + json.dumps({"@type": "JobPosting", "title": "DevOps Engineer", "description": "Open position"}) \
+             + '</script><div class="body">At least 2 years of experience with Linux.</div>'
+        self.scraper._detail_cache = {}
+        with patch.object(self.scraper, "_get_request", return_value=response(url, page)):
+            detail = self.scraper._detail({**self.company, "detail_selector": ".body"}, url)
+        self.assertIn("At least 2 years", detail["description"])
+
+    def test_bamboohr_detail_uses_json_and_rejects_missing_text(self):
+        url = "https://test.bamboohr.com/careers/7"
+        self.scraper._detail_cache = {}
+        good = {"result": {"jobOpening": {"description": "<p>Minimum 3 years</p>"}}}
+        with patch.object(self.scraper, "_get_request", side_effect=[response(url, "<html></html>"), response(url, good)]) as get:
+            self.assertIn("Minimum 3 years", self.scraper._detail(self.company, url)["description"])
+        self.assertEqual(get.call_args.args[0], url + "/detail")
+        self.scraper._detail_cache = {}
+        with patch.object(self.scraper, "_get_request", side_effect=[response(url, ""), response(url, {"result": {}})]), self.assertRaises(ValueError):
+            self.scraper._detail(self.company, url)
+
+    def test_experience_label_reaches_telegram_message(self):
+        import notifier
+        job = self.scraper._job(self.company, "Software Intern", "https://example.com/1", "İstanbul")
+        with patch.object(notifier, "_send_message", return_value=True) as send, patch.object(notifier.time, "sleep"):
+            notifier.send_job_alert(job)
+            self.assertIn("<b>Deneyim:</b> 🎓 Staj", send.call_args.args[0])
+            # Eski kuyruktaki etiketsiz kayitlar da gonderilebilmeli.
+            notifier.send_job_alert({k: v for k, v in job.items() if k != "experience"})
+            self.assertNotIn("Deneyim:", send.call_args.args[0])
+
+    def test_source_alert_escapes_html_and_fits_telegram_limit(self):
+        import notifier
+        broken = [{"name": "A & B " + str(i), "error": "<Response [404]>" * 40} for i in range(60)]
+        with patch.object(notifier, "_send_message", return_value=True) as send:
+            self.assertTrue(notifier.send_source_alert(broken, ["C <Ltd>"] * 60))
+        text = send.call_args.args[0]
+        self.assertLess(len(text), 4096)
+        self.assertIn("A &amp; B 0", text)
+        self.assertNotIn("<Response", text)
+        self.assertIn("ve 45 kaynak daha", text)
 
     def test_hrpeak_empty_requires_company_and_explicit_message(self):
         from scrapers.hrpeak_browser import parse_list
@@ -376,6 +473,44 @@ class CompanySourcesTests(unittest.TestCase):
         self.assertEqual(len(jobs),1)
         self.assertEqual(jobs[0]["title"],"Junior Java Developer")
 
+    def test_turkcell_job_without_apply_link_uses_its_own_page(self):
+        import notifier
+        from requests import HTTPError
+        base = "https://kariyerim.turkcell.com.tr/kariyer-firsatlari"
+        c = {**self.company, "type":"turkcell", "url":base, "api_url":"https://example.com/handler?PageIndex=0"}
+        job = {"JobID":"20523","JobName":"20523 - ASSOCIATE AI SOFTWARE ENGINEER","Location":"Küçükyalı","PortalURL":"",
+               "StringJobQualification":"Bilgisayar Mühendisliği bölümünden mezun, Python diline aşina, yeni teknolojileri hızlı öğrenebilen, analiz yapabilen"}
+        def scan(row, page_error=None):
+            def get(url):
+                if url.startswith(base):
+                    if page_error:
+                        raise HTTPError(response=Mock(status_code=page_error))
+                    return response(url, "ilan")
+                return response(url, {"result":[row]})
+            self.scraper._get_request = Mock(side_effect=get)
+            return self.scraper.scrape_company(c)
+        found = scan(job)[0]
+        self.assertEqual(found["url"], base + "/20523-associate-ai-software-engineer-20523")
+        with patch.object(notifier, "_send_message", return_value=True) as send, patch.object(notifier.time, "sleep"):
+            notifier.send_job_alert(found)
+        self.assertIn("Başvuru bağlantısı henüz açılmamış", send.call_args.args[0])
+        self.assertEqual(scan(job, 404)[0]["url"], base + "?ilan=20523")
+        with self.assertRaises(HTTPError):  # Gecici hata adresi degistirip ilani ikinci kez gondermemeli.
+            scan(job, 503)
+        ready = scan({**job, "PortalURL":"https://kariyer.turkcell.com.tr/S/Job?Jobid=a"})[0]
+        self.assertEqual((ready["url"], ready.get("note")), ("https://kariyer.turkcell.com.tr/S/Job?Jobid=a", None))
+        self.assertEqual(self.scraper._turkcell_page(c, {"JobID":"7","JobName":"7 - İŞ ZEKASI & Veri Mühendisi (C++)"}),
+                         base + "/7-is-zekasi-veri-muhendisi-(c++)-7")
+
+    def test_turkcell_job_is_kept_on_its_last_day(self):
+        c = {**self.company, "type":"turkcell", "api_url":"https://example.com/handler?PageIndex=0"}
+        today = datetime.now(ZoneInfo("Europe/Istanbul")).date()
+        for day, count in ((today, 1), (today - timedelta(days=1), 0)):
+            row = {"JobID":"1","JobName":"1 - Junior Java Developer","Location":"Istanbul","PortalURL":"https://example.com/job/1",
+                   "LastApplicationdate":f"{day.isoformat()}T00:00:00+03:00"}
+            self.scraper._get_request = Mock(side_effect=lambda url: response(url,{"result":[row]}))
+            self.assertEqual(len(self.scraper.scrape_company(c)), count)
+
     def test_qnb_public_get_only_and_empty_schema(self):
         c={**self.company,"type":"qnb", "api_url":"https://api.qnbkariyer.com/api"}
         session=Mock()
@@ -403,16 +538,61 @@ class CompanySourcesTests(unittest.TestCase):
         self.assertEqual(self.scraper.scrape_company(c),[])
         self.assertEqual(self.scraper._get_request.call_count,1)
 
-    def test_baykar_pagination_skips_closed_and_detects_incomplete(self):
-        c = {**self.company,"type":"baykar","api_url":"https://example.com/feed"}
-        item = {"id":1,"text":"Junior Java Developer","new_slug":"java","active":True,"visible":True,"stop_application":False}
+    BAYKAR_ITEM = {"id":1,"text":"Junior Java Developer","new_slug":"java","active":True,"visible":True,"stop_application":False}
+
+    def baykar(self, types, pages):
+        """types -> tur listesi, pages -> {adres: yanit}; istenen adresler kaydedilir."""
+        c = {**self.company,"type":"baykar","api_url":"https://example.com/feed?page=1","types_url":"https://example.com/types"}
+        answers = {c["types_url"]: types, **pages}
+        self.scraper.random_sleep = Mock()
         self.scraper._detail = Mock(return_value={"description":"No experience required"})
-        self.scraper._get_request = Mock(side_effect=[response('page1',{"count":2,"next":"https://example.com/feed?page=2","results":[item]}),response('page2',{"count":2,"next":None,"results":[{**item,"id":2,"stop_application":True}]})])
-        self.assertEqual(len(self.scraper.scrape_company(c)),1)
+        self.scraper._get_request = Mock(side_effect=lambda url: response(url, answers[url]))
+        return self.scraper.scrape_company(c)
+
+    def test_baykar_pagination_skips_closed_and_detects_incomplete(self):
+        types, item = {"next":None,"results":[{"id":1,"text":"İş"}]}, self.BAYKAR_ITEM
+        first = "https://example.com/feed?page=1&type=1"
+        jobs = self.baykar(types, {first:{"count":2,"next":"https://example.com/feed?page=2","results":[item]},
+                                   "https://example.com/feed?page=2":{"count":2,"next":None,"results":[{**item,"id":2,"stop_application":True}]}})
+        self.assertEqual(len(jobs),1)
         self.scraper._detail.assert_called_once()
-        self.scraper._get_request = Mock(return_value=response('page1',{"count":2,"next":None,"results":[item]}))
         with self.assertRaises(ValueError):
-            self.scraper.scrape_company(c)
+            self.baykar(types, {first:{"count":2,"next":None,"results":[item]}})
+
+    def test_baykar_reads_every_published_internship_term(self):
+        item = self.BAYKAR_ITEM
+        types = {"next":None,"results":[{"id":1,"text":"İş"},{"id":412,"text":"2028 Bahar Dönemi Staj"}]}
+        rows = [{**item,"id":2,"new_slug":"web","text":"2028 Bahar Dönemi Staj | Web Yazılım Geliştirme"},
+                {**item,"id":3,"new_slug":"itfaiye","text":"2028 Bahar Dönemi Staj | İtfaiye Takımı"},
+                {**item,"id":4,"new_slug":"devops","text":"2028 Bahar Dönemi Staj | DevOps","stop_application":True}]
+        pages = {"https://example.com/feed?page=1&type=1":{"count":1,"next":None,"results":[item]},
+                 "https://example.com/feed?page=1&type=412":{"count":3,"next":None,"results":rows}}
+        jobs = self.baykar(types, pages)
+        self.assertEqual([(j["title"].split("| ")[-1], j["experience"]) for j in jobs],
+                         [("Junior Java Developer","🟢 Yeni mezun / junior"),("Web Yazılım Geliştirme","🎓 Staj")])
+        for broken in ({}, {"results":[]}, {"next":"https://example.com/types?page=2","results":types["results"]}, {"results":[{"text":"İş"}]}):
+            with self.assertRaises(ValueError):  # Tur listesi okunamazsa stajlar sessizce kaybolmamali.
+                self.baykar(broken, pages)
+
+    def test_baykar_internship_deadline_comes_from_the_term_heading(self):
+        future = (datetime.now(ZoneInfo("Europe/Istanbul")) + timedelta(days=15)).strftime("%d.%m.%Y")
+        def term(name, day):
+            return (f'<div class="internContentLeft"><h4>{name}</h4><section><ul><li><h5>Son Başvuru Tarihi</h5><p>{day}</p></li>'
+                    '<li><h5>Sınav</h5><p>22.01.2099</p></li></ul></section></div>')
+        c = {**self.company,"internship_url":"https://example.com/staj"}
+        page = term("2027 Yaz Dönemi Staj", future) + term("2027 Bahar Dönemi Staj", "14.10.2020") + '<div class="internContentLeft"><h4>Lise Stajı</h4></div>'
+        self.scraper._get_request = Mock(return_value=response(c["internship_url"], page))
+        iso = datetime.strptime(future, "%d.%m.%Y").date().isoformat()
+        # Gecmis tarih acik ilani dusurmemeli; tarihi olmayan donem de hata degildir.
+        self.assertEqual(self.scraper._baykar_deadlines(c), {"2027 yaz donemi staj": iso})
+        self.scraper._get_request = Mock(side_effect=requests.ConnectionError("x"))
+        self.assertEqual(self.scraper._baykar_deadlines(c), {})
+        self.company = {**self.company,"internship_url":"https://example.com/staj"}
+        row = {**self.BAYKAR_ITEM,"text":"2027 Yaz Dönemi Staj | Web Yazılım Geliştirme"}
+        with patch.object(CompanyScraper, "_baykar_deadlines", return_value={"2027 yaz donemi staj": iso}):
+            jobs = self.baykar({"next":None,"results":[{"id":9,"text":"2027 Yaz Dönemi Staj"}]},
+                               {"https://example.com/feed?page=1&type=9":{"count":1,"next":None,"results":[row]}})
+        self.assertEqual([j["application_deadline"] for j in jobs], [iso])
 
     def test_senior_detail_is_not_fetched(self):
         c = {**self.company,"fetch_details":True,"location":"Türkiye"}
@@ -626,6 +806,165 @@ class CompanySourcesTests(unittest.TestCase):
             patch_linkedin_job_level()
             self.assertEqual(linkedin.parse_job_level(object()), "Entry level")
 
+    def jobspy_scan(self, answers, queries=("a", "b", "c", "d")):
+        """answers(site, query) -> hata metni, ilan satirlari veya Exception; gercek scrape() calisir."""
+        import sys, types
+        from scrapers import jobspy_scraper as js
+        class Frame:
+            def __init__(self, rows):
+                self.rows, self.empty = rows, not rows
+            def iterrows(self):
+                return enumerate(self.rows)
+        asked = []
+        def fake(site_name, search_term, **kwargs):
+            asked.append((site_name[0], search_term))
+            answer = answers(site_name[0], search_term)
+            if isinstance(answer, Exception):
+                raise answer
+            if isinstance(answer, str):
+                js._search_failures.append(answer)  # Kutuphane reddi yutar ve bos liste dondurur.
+                answer = []
+            return Frame(answer)
+        module = types.ModuleType("jobspy")
+        module.scrape_jobs = fake
+        scraper = js.JobSpyScraper()
+        scraper.random_sleep = Mock()
+        with patch.dict(sys.modules, {"jobspy": module}), patch.object(js.config, "SEARCH_QUERIES", list(queries)), \
+             patch.object(js.config, "INDEED_QUERIES", list(queries)):
+            jobs = scraper.scrape()
+        return jobs, asked, {r["name"]: r for r in scraper.source_results}
+
+    def test_jobspy_refused_search_is_reported_and_read_first_next_time(self):
+        from scrapers.jobspy_scraper import JobSpyScraper
+        with patch.object(JobSpyScraper, "_unread", {}):
+            _, _, health = self.jobspy_scan(lambda site, q: "429" if (site, q) == ("linkedin", "c") else [])
+            self.assertEqual(health["LinkedIn"]["status"], "ok")  # Tek kacan arama siradaki taramada okunur.
+            _, asked, health = self.jobspy_scan(lambda site, q: "429" if (site, q) == ("linkedin", "c") else [])
+            self.assertEqual(asked[0], ("linkedin", "c"))
+            self.assertEqual(health["LinkedIn"]["status"], "error")  # Ayni arama ust uste kacti.
+            self.assertIn("1/4 arama", health["LinkedIn"]["error"])
+            self.assertEqual(health["Indeed TR"]["status"], "ok")
+            _, asked, health = self.jobspy_scan(lambda site, q: [])
+            self.assertEqual(health["LinkedIn"]["status"], "ok")
+            _, asked, _ = self.jobspy_scan(lambda site, q: [])
+            self.assertEqual(asked[0], ("linkedin", "a"))
+
+    def test_jobspy_sites_use_their_own_queries_and_age_limit(self):
+        import sys, types
+        from scrapers import jobspy_scraper as js
+        module, calls = types.ModuleType("jobspy"), []
+        module.scrape_jobs = lambda **kw: calls.append((kw["site_name"][0], kw["search_term"], kw["hours_old"], kw["results_wanted"]))
+        scraper = js.JobSpyScraper()
+        scraper.random_sleep = Mock()
+        with patch.dict(sys.modules, {"jobspy": module}), patch.object(js.JobSpyScraper, "_unread", {}), \
+             patch.object(js.config, "SEARCH_QUERIES", ["junior java"]), patch.object(js.config, "INDEED_QUERIES", ["yazılım", "java"]):
+            scraper.scrape()
+        self.assertEqual(calls, [("linkedin", "junior java", 168, 15), ("indeed", "yazılım", 720, 150), ("indeed", "java", 720, 150)])
+        self.assertTrue(all(" " not in q for q in js.config.INDEED_QUERIES))  # Indeed cok kelimeli aramada bos doner.
+
+    def test_manager_titles_with_turkish_suffix_are_rejected(self):
+        from watchlist import assess
+        text = "Yazılım ekibinin çalışmalarını planlayacak, süreçleri yönetecek ve raporlayacak ekip arkadaşı arıyoruz."
+        for title in ("Yazılım Geliştirme Müdürü", "Bilgi Teknolojileri Müdürü", "Yazılım Direktörü"):
+            self.assertEqual(assess(title, text), "", title)
+        self.assertEqual(assess("Yazılım Geliştirme Uzmanı", text), "open")
+
+    def test_jobspy_stops_asking_a_site_that_keeps_refusing(self):
+        from scrapers.jobspy_scraper import JobSpyScraper
+        with patch.object(JobSpyScraper, "_unread", {}):
+            _, asked, health = self.jobspy_scan(lambda site, q: "429" if site == "linkedin" else [], "abcdef")
+            self.assertEqual([q for site, q in asked if site == "linkedin"], ["a", "b", "c"])
+            self.assertEqual(len([q for site, q in asked if site == "indeed"]), 6)
+            self.assertIn("6/6 arama okunamadı: 429", health["LinkedIn"]["error"])
+
+    def test_jobspy_keeps_first_page_when_second_page_is_refused(self):
+        from scrapers import jobspy_scraper as js
+        row = {"title": "Junior Java Developer", "company": "T", "location": "", "job_url": "https://x/1", "site": "linkedin", "description": float("nan")}
+        def answers(site, q):
+            if site == "linkedin":
+                js._search_failures.append("429")
+                return [row]
+            return []
+        with patch.object(js.JobSpyScraper, "_unread", {}):
+            jobs, _, health = self.jobspy_scan(answers, "a")
+        self.assertEqual([(j["title"], j["description"]) for j in jobs], [("Junior Java Developer", "")])
+        self.assertEqual(health["LinkedIn"]["status"], "error")
+
+    def watched_jobspy(self, response, details):
+        """watch_jobspy'yi sahte kutuphaneye uygular; (oturum, LinkedIn sinifi, modul) doner."""
+        import sys, types
+        from scrapers import jobspy_scraper as js
+        package = types.ModuleType("jobspy")
+        for name in ("linkedin", "indeed"):
+            module = types.ModuleType("jobspy." + name)
+            module.create_session = lambda: types.SimpleNamespace(request=response)
+            setattr(package, name, module)
+        package.linkedin.LinkedIn = type("LinkedIn", (), {"_get_job_details": details})
+        names = {"jobspy": package, "jobspy.linkedin": package.linkedin, "jobspy.indeed": package.indeed}
+        with patch.dict(sys.modules, names):
+            js.watch_jobspy()
+            js.watch_jobspy()  # ikinci cagri tekrar sarmamali
+        return package
+
+    def test_jobspy_swallowed_search_errors_are_recorded(self):
+        import types
+        from scrapers import jobspy_scraper as js
+        search, detail = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search?", "https://www.linkedin.com/jobs/view/1"
+        def answer(status=200, url=search):
+            return Mock(return_value=types.SimpleNamespace(status_code=status, url=url))
+        cases = [(answer(), search, []), (answer(429), search, ["çok fazla istek (429)"]), (answer(503), search, ["HTTP 503"]),
+                 (answer(url="https://www.linkedin.com/authwall?x"), search, ["giriş sayfasına yönlendirildi"]),
+                 (answer(429), detail, []), (Mock(side_effect=OSError("too many 429 error responses")), search, ["çok fazla istek (429)"])]
+        for send, url, expected in cases:
+            package = self.watched_jobspy(send, lambda self, job_id: {})
+            for module in (package.linkedin, package.indeed):
+                with patch.object(js, "_search_failures", []):
+                    try:
+                        module.create_session().request("GET", url)
+                    except OSError:
+                        pass
+                    self.assertEqual(js._search_failures, expected)
+
+    def test_jobspy_details_are_downloaded_once_and_unread_ones_are_not_cached(self):
+        from scrapers import jobspy_scraper as js
+        calls, texts = [], {"1": "metin", "2": None}
+        def details(self, job_id):
+            calls.append(job_id)
+            return {"description": texts.get(job_id)}
+        reader = self.watched_jobspy(Mock(), details).linkedin.LinkedIn()
+        with patch.object(js, "_details", {}), patch.object(js, "_unread_details", set()), patch.object(js.time, "sleep"), \
+             patch.object(js, "_scan", {"read": 0, "misses": 0}), patch.object(js, "MAX_CACHED_DETAILS", 2):
+            for job_id in ("1", "1", "2", "2"):
+                reader._get_job_details(job_id)
+            self.assertEqual(calls, ["1", "2"])
+            self.assertEqual((set(js._details), js._unread_details), ({"1"}, {"2"}))
+            js._unread_details.clear()  # yeni tarama
+            texts.update({"2": "geldi", "3": "metin"})
+            self.assertEqual(reader._get_job_details("2")["description"], "geldi")
+            reader._get_job_details("3")
+            self.assertEqual(set(js._details), {"2", "3"})  # en eski kayit dusuruldu
+            for job_id in "abcdefg":
+                self.assertFalse(reader._get_job_details(job_id).get("description"))
+            self.assertEqual(calls[-5:], list("abcde"))  # Ust uste 5 kayiptan sonra istek kesilir.
+            self.assertEqual(js._unread_details, set("abcdefg"))
+
+    def test_jobspy_markdown_does_not_hide_experience_years(self):
+        from scrapers.jobspy_scraper import plain_text
+        from watchlist import assess
+        filler = "\n\n* Build backend services with the product team and write tests for every release"
+        for text, label in [("* 3\\+ years of professional backend development experience" + filler, ""),
+                            ("* 3\\-5 years of experience" + filler, ""),
+                            ("* Yazılım geliştirme alanında en az\n **3-5 yıl** \n deneyimli\n *(güncellenebilir)* \n ." + filler, ""),
+                            ("* Minimum\n **4 years** \n of relevant professional experience" + filler, ""),
+                            ("* 1\\+ years of experience with Java" + filler, "low_years"),
+                            ("* Minimum 1\\-year of experience as a developer" + filler, "low_years"),
+                            ("* 5\\-year experience in software" + filler, ""),
+                            ("* 4\\-year degree in Computer Science" + filler, "open"),
+                            ("* Familiar with C\\#" + filler, "open")]:
+            self.assertEqual(assess("Software Developer", plain_text(text)), label, text)
+        self.assertEqual(plain_text("**Başlık**\n\n* C\\+\\+ ve\n **Java** \n bilen\n* snake\\_case"), "Başlık\nC++ ve Java bilen\nsnake_case")
+        self.assertEqual((plain_text(None), plain_text(float("nan"))), ("", ""))
+
     def test_canonical_keeps_job_id(self):
         self.assertEqual(canonical("https://example.com/ilan?id=42&utm_source=test#apply"),"https://example.com/ilan?id=42")
 
@@ -639,7 +978,7 @@ class CompanySourcesTests(unittest.TestCase):
                     "workday": ["api_url"], "smartrecruiters": ["api_url"], "eightfold": ["api_url", "domain", "search_location"],
                     "pcsx": ["api_url", "domain"], "flowq": ["api_url", "board"], "savunma": ["api_url", "company_id"],
                     "hirebridge": ["expected_company", "cid"], "hrpeak_browser": ["expected_company"],
-                    "successfactors_browser": ["tenant"], "successfactors_csb": [], "generic": ["selector"]}
+                    "successfactors_browser": ["tenant"], "successfactors_csb": [], "successfactors_unify": [], "manatal": ["api_url"], "baykar": ["api_url", "types_url", "internship_url"], "generic": ["selector"]}
         names = [c["name"] for c in companies]
         self.assertEqual(len(names), len(set(names)), "companies.json icinde tekrarlanan sirket adi var")
         for company in companies:

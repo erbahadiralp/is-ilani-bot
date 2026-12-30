@@ -21,7 +21,7 @@ def write_report():
         state = "verified_at_last_audit" if c.get("enabled") and a.get("url") == c.get("url") and a.get("status") == "ok" else c.get("verification_status", "needs_source")
         tracks = ", ".join(p["name"] for p in programs if normalize(p["company"]) in {normalize(name), normalize(c.get("name", ""))}) or "Yok"
         lines.append("| " + " | ".join([name, state, tracks, c.get("verification_note", "")]) + " |")
-    lines += ["", "Tarih ve ham/uygun ilan sayıları source_audit.json içindedir. Raporda ING Türkiye, ING kaynak adına eşleştirilir; aynı banka için ikinci okuyucu oluşturulmaz.", "", "Softtech ve HRPeak banka okuyucuları için Chromium, İş Bankası için paketteki certificates klasörü gereklidir. Engelli kaynaklar sıfır ilan veya tamamlanmış entegrasyon olarak sayılmaz.", ""]
+    lines += ["", "Tarih ve ham/uygun ilan sayıları source_audit.json içindedir. Raporda ING Türkiye, ING kaynak adına eşleştirilir; aynı banka için ikinci okuyucu oluşturulmaz.", "", "Softtech ve HRPeak banka okuyucuları için Chromium, İş Bankası için certificates klasörü gereklidir. Engelli kaynaklar sıfır ilan veya tamamlanmış entegrasyon olarak sayılmaz.", ""]
     target.write_text("\n".join(lines), encoding="utf-8")
 
 

@@ -52,9 +52,13 @@ SEARCH_QUERIES: list[str] = [
     "junior frontend", "junior full stack", "junior .net", "junior mobile developer",
     "junior QA engineer", "junior devops", "junior cloud engineer",
     "junior machine learning", "junior cyber security", "junior embedded software",
-    "junior sap abap", "graduate program", "management trainee", "genç yetenek",
+    "graduate program", "management trainee", "genç yetenek",
     "uzman yardımcısı",
 ]
+
+# Indeed TR'de ilan az ve arama butun kelimeleri birlikte istiyor: "junior software engineer" tarih siniri
+# olmadan bile sifir sonuc verir. Bu yuzden kisa kelimeler aranir, eleme ortak filtreye birakilir.
+INDEED_QUERIES: list[str] = ["yazılım", "software", "developer", "java", "python", "backend", "mobil", "veri"]
 
 # Teknolojik hedeflerimiz — broad aramalar sonrasında hedeflenen işleri filtreler
 TECH_KEYWORDS: list[str] = [
@@ -108,4 +112,11 @@ WHITELIST_KEYWORDS: list[str] = [
 
 # Sirket sayfalari ayri bir gorevle gece dahil izlenir.
 COMPANY_INTERVAL_MINUTES = max(5, int(os.getenv("COMPANY_INTERVAL_MINUTES", "15")))
+# Bir kaynak ust uste bu kadar taramada okunamazsa Telegram alarmi gider.
+SOURCE_ALERT_AFTER = max(1, int(os.getenv("SOURCE_ALERT_AFTER", "3")))
+# Deneyim sarti yazmayan / deneyim bekleyen ilanlar bu saatte tek ozette gelir (Europe/Istanbul).
+DIGEST_HOUR = min(23, max(0, int(os.getenv("DIGEST_HOUR", "19"))))
+# Son basvuru tarihine bu kadar gun kala ve basvurudan bu kadar gun sonra hatirlatma gider.
+DEADLINE_REMINDER_DAYS = 3
+APPLICATION_REMINDER_DAYS = 14
 KARIYER_ENABLED = os.getenv("KARIYER_ENABLED", "false").lower() == "true"

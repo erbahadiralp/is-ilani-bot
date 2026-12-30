@@ -1,6 +1,6 @@
 # Sunucu güncellemesi (git ile)
 
-Güncel durum (13 Eylül 2026): 96 etkin kaynak. VPS'ten erişilemeyen 12 kaynak kapatıldı; ayrıntısı PROJE_DOKUMANTASYONU.md içindedir. Ayrıntılı kapsam ve kalan işler [PROJE_DOKUMANTASYONU.md](PROJE_DOKUMANTASYONU.md) içindedir.
+Güncel durum (30 Aralık 2026): 95 etkin kaynak. VPS'ten erişilemeyen 12 kaynak kapatıldı; ayrıntısı PROJE_DOKUMANTASYONU.md içindedir. Ayrıntılı kapsam ve kalan işler [PROJE_DOKUMANTASYONU.md](PROJE_DOKUMANTASYONU.md) içindedir.
 
 Bu belge güncellemenin GitHub'dan `git pull` ile alınmasını anlatır. Yollar `jobhunter.service` dosyasındaki değerlere göre yazıldı (`/home/youruser/isapp`, sanal ortam `venv/`). Sunucunda farklıysa komutlarda kendi yolunu kullan.
 
@@ -88,7 +88,7 @@ venv/bin/python tools/audit_programs.py
 venv/bin/python tools/audit_job_links.py
 ```
 
-Beklenen: 66 test başarılı; denetimde 96 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak o kaynak için en fazla altı saatte bir Telegram hata uyarısı gelir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
+Beklenen: 111 test başarılı; denetimde 95 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak kaynak üst üste 3 taramada okunamazsa Telegram uyarısı gelir (`SOURCE_ALERT_AFTER`), düzelince de haber verilir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
 
 Denetimler rapor dosyalarını yeniden yazar. Bir sonraki `git pull` öncesinde 3. adımdaki `git restore` komutunu çalıştır.
 
@@ -100,7 +100,9 @@ sudo systemctl status jobhunter
 tail -f bot.log
 ```
 
-Telegram'da `/durum` ile kontrol et.
+Telegram'da `/durum` ile kontrol et. Veritabanına yeni sütunlar ilk açılışta kendiliğinden eklenir; eski kayıtlar korunur.
+
+⚪ ve 🟠 etiketli ilanlar hemen değil, 19:00 özetinde gelir. Başvurdum / Geç düğmeleri yalnız bu güncellemeden sonra gelen mesajlarda vardır.
 
 İlk taramada ne beklenir: mevcut veritabanıyla devam ettiğin için eski ilanlar tekrar bildirilmez. Bu güncellemeyle eklenen kaynaklarda o an açık olan ve profile uyan ilanlar veritabanında bulunmadığı için bir kez bildirilir; bunlar o an yayınlanmış olmak zorunda değildir. Yeni eklenen iki ASELSAN program monitörünün ilk okuması sessiz başlangıç kaydıdır, bildirim üretmez.
 
@@ -110,7 +112,7 @@ Telegram'da `/durum` ile kontrol et.
 sudo systemctl stop jobhunter
 cd /home/youruser
 mv isapp isapp-eski
-git clone https://github.com/erbahadiralp/isapp.git isapp
+git clone https://github.com/erbahadiralp/is-ilani-bot.git isapp
 cp isapp-eski/.env isapp/
 cp isapp-eski/jobs.db isapp/                       # DB_PATH farklıysa o dosyayı kopyala
 mv isapp-eski/venv isapp/venv                      # veya isapp içinde yeni: python3 -m venv venv

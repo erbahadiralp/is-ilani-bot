@@ -68,7 +68,7 @@ class BaseScraper(ABC):
     def passes_filter(self, title: str) -> bool:
         """
         İlan başlığı filtreden geçiyor mu?
-        - Teknoloji hedeflerimizden en az birini içermeli (Java, Python, Data, SAP/ABAP)
+        - Teknoloji hedeflerimizden en az birini içermeli (Java, Python, Data, ABAP)
         - Kara listedeki kelimelerden herhangi biri varsa → REDDEDİLDİ
         - Beyaz listedeki kelimelerden en az birini içermeli → KABUL EDİLDİ
         """

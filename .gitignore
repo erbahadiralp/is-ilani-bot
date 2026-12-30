@@ -41,3 +41,6 @@ htmlcov/
 .venv/
 
 .source-audit/
+
+# CV ve kişisel belgeler
+*.pdf

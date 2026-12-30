@@ -47,4 +47,4 @@
 
 Tarih ve ham/uygun ilan sayıları source_audit.json içindedir. Raporda ING Türkiye, ING kaynak adına eşleştirilir; aynı banka için ikinci okuyucu oluşturulmaz.
 
-Softtech ve HRPeak banka okuyucuları için Chromium, İş Bankası için paketteki certificates klasörü gereklidir. Engelli kaynaklar sıfır ilan veya tamamlanmış entegrasyon olarak sayılmaz.
+Softtech ve HRPeak banka okuyucuları için Chromium, İş Bankası için certificates klasörü gereklidir. Engelli kaynaklar sıfır ilan veya tamamlanmış entegrasyon olarak sayılmaz.

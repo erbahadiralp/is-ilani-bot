@@ -222,15 +222,20 @@
   },
   {
     "name": "Good Job Games",
-    "type": "greenhouse",
-    "url": "https://job-boards.greenhouse.io/goodjobgames",
+    "type": "ashby",
+    "url": "https://jobs.ashbyhq.com/good-job-games",
     "enabled": true,
     "country_scope": "TR",
-    "local_only": false,
-    "verification_status": "ready_for_audit",
-    "checked_at": "2026-09-07",
-    "api_url": "https://boards-api.greenhouse.io/v1/boards/goodjobgames/jobs?content=true",
-    "evidence_url": "https://www.goodjobgames.com/open-positions"
+    "local_only": true,
+    "verification_status": "api_verified",
+    "checked_at": "2026-12-30",
+    "api_url": "https://api.ashbyhq.com/posting-api/job-board/good-job-games",
+    "evidence_url": "https://www.goodjobgames.com/open-positions",
+    "placeholder_locations": [
+      "Good Job Games"
+    ],
+    "location": "İstanbul",
+    "verification_note": "Greenhouse panosu kapandi. Resmi acik pozisyonlar sayfasi ilanlari Ashby good-job-games panosundan okuyor. Pano konum alanina sirket adini yaziyor; Istanbul resmi sitedeki ilan kartindan alindi."
   },
   {
     "name": "Gram Games",
@@ -383,7 +388,8 @@
     "title_selector": "h3",
     "link_selector": "a[href^=\"/careers/\"]",
     "location_selector": "h3 + div",
-    "job_url_pattern": "/careers/[^/]+"
+    "job_url_pattern": "/careers/[^/]+",
+    "detail_selector": ".section__description .w-richtext"
   },
   {
     "name": "Netaş",
@@ -393,7 +399,7 @@
     "country_scope": "TR",
     "local_only": false,
     "verification_status": "ready_for_audit",
-    "checked_at": "2026-09-07",
+    "checked_at": "2026-12-30",
     "selector": "tr.data-row",
     "job_listing": true,
     "fetch_details": true,
@@ -401,7 +407,9 @@
     "link_selector": "a.jobTitle-link",
     "location_selector": "td.colLocation .jobLocation",
     "next_selector": "ul.pagination li.active + li a:not(.paginationItemLast):not(.paginationItemFirst)",
-    "job_url_pattern": "/job/"
+    "job_url_pattern": "/job/",
+    "empty_selector": "#noresults",
+    "empty_text": "eşleşen açık bir pozisyon yok"
   },
   {
     "name": "VeriPark",
@@ -712,40 +720,36 @@
     "name": "Baykar",
     "type": "baykar",
     "url": "https://kariyer.baykartech.com/tr/open-positions/?page=1&type=1",
-    "api_url": "https://kariyer.baykartech.com/tr/basvuru/serializerProgram/?page=1&search=&program_category_ids=&type=1",
+    "api_url": "https://kariyer.baykartech.com/tr/basvuru/serializerProgram/?page=1&search=&program_category_ids=",
+    "types_url": "https://kariyer.baykartech.com/tr/basvuru/serializerProgramTypeSerializerListViewSet/",
+    "internship_url": "https://kariyer.baykartech.com/tr/staj/",
     "enabled": true,
     "country_scope": "TR",
     "verification_status": "ready_for_audit"
   },
   {
     "name": "Vispera",
-    "type": "generic",
+    "type": "manatal",
     "url": "https://www.careers-page.com/vispera-5",
     "evidence_url": "https://vispera.co/career/",
-    "selector": "li.media:has(a[href*=\"/vispera-5/job/\"])",
-    "title_selector": "h5",
-    "link_selector": "a[href*=\"/vispera-5/job/\"]",
-    "location_selector": ".media-body > span.text-secondary",
-    "fetch_details": true,
     "enabled": true,
     "country_scope": "TR",
-    "verification_status": "ready_for_audit",
-    "next_selector": "a[rel=\"next\"]"
+    "verification_status": "api_verified",
+    "api_url": "https://www.careers-page.com/api/v1.0/c/vispera-5/jobs/",
+    "verification_note": "Pano ilanlari artik JavaScript ile yukluyor; sayfanin kendi acik JSON listesi okunur.",
+    "checked_at": "2026-12-30"
   },
   {
     "name": "SAP Türkiye",
-    "type": "generic",
-    "url": "https://jobs.sap.com/search/?q=&optionsFacetsDD_country=TR",
-    "selector": "tr.data-row",
-    "title_selector": "a.jobTitle-link",
-    "link_selector": "a.jobTitle-link",
-    "location_selector": "td.colLocation .jobLocation",
-    "job_url_pattern": "/job/",
-    "next_selector": "ul.pagination li.active + li a:not(.paginationItemLast):not(.paginationItemFirst)",
-    "fetch_details": true,
+    "type": "smartrecruiters",
+    "url": "https://careers.smartrecruiters.com/SAPITBusinessSysteme",
     "enabled": true,
     "country_scope": "TR",
-    "verification_status": "ready_for_audit"
+    "verification_status": "api_verified",
+    "api_url": "https://api.smartrecruiters.com/v1/companies/SAPITBusinessSysteme/postings",
+    "evidence_url": "https://jobs.sap.com/en/jobs/sitemap.xml",
+    "verification_note": "jobs.sap.com yeni siteye tasindi ve Cloudflare dogrulamasi istiyor; asilmaya calisilmaz. Sitedeki ilan numaralari SmartRecruiters SAPITBusinessSysteme hesabina ait, acik API bu hesaptan okunur.",
+    "checked_at": "2026-12-30"
   },
   {
     "name": "EY",
@@ -1201,7 +1205,9 @@
     "verification_status": "ready_for_audit",
     "evidence_url": "https://sipay.com.tr/kariyer/",
     "verification_note": "Resmi site güncel Hirex panosuna yönlendiriyor. Eski Talentics panosu kullanılmıyor.",
-    "checked_at": "2026-09-08"
+    "checked_at": "2026-12-30",
+    "empty_selector": "#job-listings",
+    "empty_text": "Şu anda açık pozisyon bulunmamaktadır"
   },
   {
     "name": "HSBC Türkiye",
@@ -1319,7 +1325,10 @@
     "location": "Türkiye",
     "enabled": true,
     "verification_status": "ready_for_audit",
-    "verification_note": "Paraşüt markalı Recruitee panosu. Ana kariyer sayfası ayrıca LinkedIn/Kariyer.net bağlantıları veriyor."
+    "verification_note": "Paraşüt markalı Recruitee panosu. Ana kariyer sayfası ayrıca LinkedIn/Kariyer.net bağlantıları veriyor.",
+    "empty_selector": "body",
+    "empty_text": "Currently we don't have any open positions",
+    "checked_at": "2026-12-30"
   },
   {
     "name": "Mikro Yazılım",
@@ -1338,8 +1347,10 @@
     "country_scope": "TR",
     "local_only": true,
     "location": "Türkiye",
-    "enabled": true,
-    "verification_status": "ready_for_audit"
+    "enabled": false,
+    "verification_status": "source_unavailable",
+    "verification_note": "kariyer.turk.net alan adi DNS kaydindan kaldirildi (2026-12-30). turk.net otomatik erisimi engelliyor; yeni resmi pano bulunana kadar kapali.",
+    "checked_at": "2026-12-30"
   },
   {
     "name": "DenizBank",
@@ -1421,15 +1432,16 @@
   {
     "name": "Multinet Up",
     "type": "flowq",
-    "url": "https://jobs.flowq.com/en/company/multinetup",
+    "url": "https://jobs.flowq.com/company/multinet",
     "api_url": "https://v2-api.flowq.com/api/public",
-    "board": "multinetup",
+    "board": "multinet",
     "enabled": true,
     "local_only": true,
     "country_scope": "TR",
     "evidence_url": "https://multinet.com.tr/kariyer-firsatlarimiz",
     "verification_status": "api_verified",
-    "verification_note": "Resmi kariyer sayfasının FlowQ panosu; 12+2 sayfalama, şirket kimliği, başvuru açıklığı ve detay metni doğrulanır."
+    "verification_note": "Resmi kariyer sayfasının FlowQ panosu; 12+2 sayfalama, şirket kimliği, başvuru açıklığı ve detay metni doğrulanır.",
+    "checked_at": "2026-12-30"
   },
   {
     "name": "Paycell",
@@ -1445,15 +1457,16 @@
     "type": "generic",
     "url": "https://www.hitit.com/tr/kariyer",
     "enabled": true,
-    "selector": ".job",
+    "selector": ".position-card",
     "link_selector": "a[href*=\"/acik-pozisyonlar/\"]",
-    "title_selector": ".title",
+    "title_selector": "h3",
     "location": "Türkiye",
     "local_only": true,
     "country_scope": "TR",
     "fetch_details": true,
     "verification_status": "ready_for_audit",
-    "verification_note": "Resmi kariyer listesi ve detay sayfası. Mevcut genel başvuru açık yeni mezun işi sayılmaz."
+    "verification_note": "Resmi kariyer listesi ve detay sayfası. Mevcut genel başvuru açık yeni mezun işi sayılmaz.",
+    "checked_at": "2026-12-30"
   },
   {
     "name": "Sovos Türkiye",
@@ -1689,11 +1702,11 @@
   },
   {
     "name": "Borusan Holding",
-    "type": "successfactors_csb",
+    "type": "successfactors_unify",
     "url": "https://careers.borusan.com",
     "enabled": true,
     "verification_status": "api_verified",
-    "checked_at": "2026-09-10",
+    "checked_at": "2026-12-30",
     "country_scope": "TR",
     "verification_note": "Resmi Borusan Kariyer sitesindeki SuccessFactors CSB panosu; grup panosu Borusan sirketlerini kapsar. Canli denetimde 6 ilan okundu. Peoplise basvuru adimi giris ister, ilan listesi anonim okunur.",
     "detail_selector": ".jobDisplay",
@@ -1877,22 +1890,22 @@
   },
   {
     "name": "Çimsa",
-    "type": "generic",
-    "url": "https://cimsakariyerim.com/jobs",
-    "selector": "div.el-item",
-    "link_selector": "a[href*='/ilanlar/']",
-    "title_selector": "h2.el-title",
-    "job_url_pattern": "/ilanlar/",
-    "fetch_details": true,
-    "detail_selector": "main",
+    "type": "successfactors_unify",
+    "url": "https://careers.cimsa.com.tr",
+    "detail_selector": ".jobDisplay",
     "location": "Türkiye",
     "country_scope": "TR",
     "local_only": true,
     "enabled": true,
     "evidence_url": "https://www.cimsa.com.tr/",
-    "verification_status": "html_verified",
-    "verification_note": "Resmi Cimsa Kariyerim acik pozisyon kartlari. Canli denetimde 9 ilan okundu; baslik kart icinden, detay ayni alan adindan alindi.",
-    "checked_at": "2026-09-10"
+    "verification_status": "api_verified",
+    "verification_note": "cimsakariyerim.com yeni SuccessFactors sitesine yonleniyor. Panoda DUMMY_POSITION adli deneme kayitlari var; filtre bunlari eler.",
+    "checked_at": "2026-12-30",
+    "locales": [
+      "tr_TR",
+      "en_US",
+      "en_GB"
+    ]
   },
   {
     "name": "Continental Türkiye",
@@ -1934,18 +1947,23 @@
   },
   {
     "name": "CEVA Logistics",
-    "type": "successfactors_csb",
+    "type": "successfactors_unify",
     "url": "https://jobs.cmacgm-group.com",
-    "search_params": {
-      "optionsFacetsDD_country": "TR"
-    },
     "detail_selector": ".jobDisplay",
     "country_scope": "TR",
     "enabled": true,
     "evidence_url": "https://www.cevalogistics.com/",
     "verification_status": "api_verified",
-    "verification_note": "CMA CGM grup SuccessFactors CSB panosu. Canli denetimde ulke facet parametresi TR ile 8 ilan okundu ve konum metinleri Istanbul, TR olarak dogrulandi.",
-    "checked_at": "2026-09-10"
+    "verification_note": "CMA CGM grup panosu yeni SuccessFactors arayuzune gecti. Ulke facet degeri Turkey ile yalniz Turkiye ilanlari okunur.",
+    "checked_at": "2026-12-30",
+    "locales": [
+      "en_GB"
+    ],
+    "facet_filters": {
+      "jobLocationCountry": [
+        "Turkey"
+      ]
+    }
   },
   {
     "name": "Alp Aviation",
@@ -1965,7 +1983,9 @@
     "evidence_url": "https://www.alp.com.tr/",
     "verification_status": "html_verified",
     "verification_note": "Resmi Alp Havacilik insan kaynaklari portali (alpinsankaynaklari.com). Canli denetimde 1 ilan okundu; isveren etiketi Alp Havacilik ile dogrulandi, konum karttan (Eskisehir), ilan metni ayni alan adindaki detay sayfasindan alindi.",
-    "checked_at": "2026-09-10"
+    "checked_at": "2026-12-30",
+    "empty_selector": ".job-bx-title",
+    "empty_text": "sonuç bulunamamıştır"
   },
   {
     "name": "Deloitte",

@@ -6,6 +6,7 @@ from email.policy import default
 from urllib.parse import urlsplit, urlunsplit
 from bs4 import BeautifulSoup
 from .base import BaseScraper
+from watchlist import LABELS, assess
 
 class KariyerMailScraper(BaseScraper):
     SOURCE_NAME = "kariyer_mail"
@@ -56,5 +57,5 @@ class KariyerMailScraper(BaseScraper):
                     if isinstance(part, tuple):
                         for job in self.parse_message(part[1]):
                             if self.passes_filter(job["title"]):
-                                jobs[job["url"]] = job
+                                jobs[job["url"]] = {**job, "experience": LABELS[assess(job["title"])]}
         return list(jobs.values())

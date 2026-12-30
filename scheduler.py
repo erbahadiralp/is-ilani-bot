@@ -124,7 +124,8 @@ def _run_scraping_cycle(force: bool = False) -> dict:
             if database.save_job(job):
                 new_count += 1
 
-
+        if hasattr(scraper, "source_results"):
+            report_source_health(scraper)
         stats_per_source[source] = new_count
         total_new += new_count
         logger.info("✓ %s: %d yeni ilan", source, new_count)
@@ -149,10 +150,56 @@ def _run_scraping_cycle(force: bool = False) -> dict:
 def deliver_pending():
     with _delivery_lock:
         for job_id, job in database.pending_alerts():
-            if notifier.send_job_alert(job):
+            if notifier.send_job_alert(job, job_id):
                 database.mark_notified(job_id)
             else:
                 break
+
+
+def run_daily_summary(now=None):
+    """Günde bir kez hatırlatmaları ve günlük özeti gönderir.
+
+    Sık çağrılır: bot o saatte kapalıysa ya da Telegram'a ulaşılamadıysa kalan bölüm sonraki çağrıda gider.
+    """
+    now = now or datetime.now(TZ)
+    today = now.date()
+    if now.hour < config.DIGEST_HOUR or database.get_state("daily_summary") == today.isoformat():
+        return
+    with _delivery_lock:
+        sections = (
+            # Hatirlatmalar once okunur; ozette ilk kez bildirilecek ilan ayni gun bir de hatirlatilmaz.
+            ("reminded", database.closing_jobs(today, config.DEADLINE_REMINDER_DAYS), "⏳ <b>SON BAŞVURU YAKLAŞIYOR</b>",
+             "İşaretlemek için numarasına bas: Başvurdum veya Geç."),
+            ("followed_up", database.silent_applications(config.APPLICATION_REMINDER_DAYS),
+             f"⏰ <b>{config.APPLICATION_REMINDER_DAYS} GÜNDÜR DÖNÜŞ GELMEYEN BAŞVURULAR</b>",
+             "Dönüş geldiyse ya da olumsuz sonuçlandıysa numarasına basıp işaretle."),
+            ("notified", database.pending_digest(), "🗞 <b>GÜNLÜK ÖZET</b>",
+             "İşaretlemek için numarasına bas: Başvurdum veya Geç."),
+        )
+        for column, jobs, heading, footer in sections:
+            for start in range(0, len(jobs), 10):
+                chunk = jobs[start:start + 10]
+                count = f" ({start + 1}-{start + len(chunk)} / {len(jobs)})" if len(jobs) > 10 else f" ({len(jobs)})"
+                if not notifier.send_job_list(heading + count, footer, chunk):
+                    return
+                database.mark_jobs(column, [job["id"] for job in chunk])
+        database.set_state("daily_summary", today.isoformat())
+
+
+def report_source_health(scraper):
+    """Üst üste SOURCE_ALERT_AFTER taramada okunamayan kaynaklar için bir kez alarm gönderir."""
+    results = scraper.source_results
+    if not results:
+        return  # Tarama hic baslamadi; safe_scrape kendi alarmini gonderir.
+    kind = scraper.SOURCE_NAME
+    try:
+        named = [{**r, "name": f"{r['company']} / {r['name']}" if r.get("company") else r["name"]} for r in results]
+        broken, recovered = database.update_source_health(kind, named, config.SOURCE_ALERT_AFTER)
+        if (broken or recovered) and notifier.send_source_alert(broken, recovered):
+            database.mark_source_alerts(kind, broken, recovered)
+    except Exception as exc:
+        # Alarm hatasi ilan bildirimini engellememeli.
+        logger.error("Kaynak alarmi islenemedi: %s", exc, exc_info=True)
 
 
 def run_company_cycle():
@@ -162,6 +209,8 @@ def run_company_cycle():
         counts = {}
         for scraper in (CompanyScraper(), ProgramScraper(), KariyerMailScraper()):
             counts[scraper.SOURCE_NAME] = sum(database.save_job(job) for job in scraper.safe_scrape())
+            if hasattr(scraper, "source_results"):
+                report_source_health(scraper)
         deliver_pending()
         return {"total_new": sum(counts.values()), "by_source": counts, "skipped": False}
     finally:
@@ -197,6 +246,8 @@ def create_scheduler() -> BackgroundScheduler:
                       id="company_watch", name="Sirket ve program takibi (24 saat)", replace_existing=True)
     scheduler.add_job(deliver_pending, "interval", minutes=2,
                       id="notification_retry", replace_existing=True)
+    scheduler.add_job(run_daily_summary, "interval", minutes=5,
+                      id="daily_summary", name="Gunluk ozet ve hatirlatmalar", replace_existing=True)
 
     # ── Görev 1: Mesai Taraması (08:00 – 18:59, her 15 dk) ──────────────────
     # minute='0,15,30,45' → 08:00, 08:15, 08:30, 08:45, 09:00 ... 18:45

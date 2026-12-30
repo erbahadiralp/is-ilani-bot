@@ -1,12 +1,12 @@
 # Job Hunter — Proje dokümantasyonu ve devam rehberi
 
-Belge tarihi: **10 Eylül 2026**. Bu belge yerel çalışma kopyasındaki gerçek kod ve kayıtlı denetimlere dayanır. Sunucudaki kurulumun durumunu göstermez. Eski PROJE.md, README ve TRACKING açıklamaları tarihsel bilgiler içerebilir; davranış için kod, kapsam için güncel audit dosyaları esas alınmalıdır.
+Belge tarihi: **10 Eylül 2026**. Bu belge yerel çalışma kopyasındaki gerçek kod ve kayıtlı denetimlere dayanır. Sunucudaki kurulumun durumunu göstermez. Davranış için kod, kapsam için güncel audit dosyaları esas alınmalıdır.
 
 ## 1. Amaç ve kullanıcı profili
 
 Türkiye'de yeni mezun bir bilgisayar mühendisine uygun iş ilanlarını ve erken kariyer programlarını takip edip Telegram üzerinden bildirmek. LinkedIn ve Indeed aramalarına ek olarak şirketlerin resmi kariyer siteleri ve yönlendirdikleri işe alım platformları okunur. Kullanıcı böylece doğrudan şirketin başvuru sayfasına ulaşabilir.
 
-Öncelikli roller Java backend / Spring Boot, Python, veri bilimcisi ve data engineer. Diğer yazılım, frontend, full stack, .NET, mobil, QA, DevOps, cloud, makine öğrenmesi, siber güvenlik, embedded ve SAP/ABAP rolleri de erken kariyer kanıtıyla kapsamda. Uzman yardımcısı ve graduate / management trainee / genç yetenek programları ayrıca kabul edilir.
+Öncelikli roller Java backend / Spring Boot, Python, veri bilimcisi ve data engineer. Diğer yazılım, frontend, full stack, .NET, mobil, QA, DevOps, cloud, makine öğrenmesi, siber güvenlik, embedded ve ABAP geliştirme rolleri de erken kariyer kanıtıyla kapsamda. Yalnız "SAP" geçen modül danışmanlığı ilanları kapsam dışıdır; SAP Young Professionals Program istisnadır. Uzman yardımcısı ve graduate / management trainee / genç yetenek programları ayrıca kabul edilir.
 
 Bot başvuru yapmaz, CV göndermez ve şirket hesaplarına giriş yapmaz. İlanı bulur, filtreler, kalıcı kaydeder ve bağlantısını bildirir. Açılışı hızlı haber verme hedefi periyodik taramayla karşılanır; gerçek zamanlı push veya sıfır gecikme garantisi yoktur.
 
@@ -21,9 +21,9 @@ Ana radar `turkiye_yeni_mezun_sirket_takip_listesi.md` dosyasıdır. Kullanıcı
 | Ölçü | Değer | Önceki kayıt |
 |---|---:|---:|
 | Radar şirket adı | 301 | 301 |
-| Etkin resmi ilan kaynağı | 96 | 78 |
-| Son kayıtlı kontrolü başarılı etkin kaynak | 96 | 78 |
-| Etkin kaynağa eşleşen radar adı | 108 | 85 |
+| Etkin resmi ilan kaynağı | 95 | 96 |
+| Son kayıtlı kontrolü başarılı etkin kaynak | 95 | 96 |
+| Etkin kaynağa eşleşen radar adı | 107 | 108 |
 | Adresi kayıtlı, entegrasyonu tamamlanmamış radar adı | 36 | 33 |
 | Kaynak adresi henüz eşleşmeyen radar adı | 146 | 183 |
 | Son başarılı kontrollerde ham kayıt | 1310 | 1082 |
@@ -36,7 +36,7 @@ Kaynak: `SOURCE_COVERAGE.md`, `source_audit.json`, `program_audit.json`. Sayıla
 
 **Sunucu farkı (13 Eylül 2026):** Yerel Türkiye IP'sinden 108 kaynak başarılı okunuyordu. Almanya'daki VPS'ten 12 kaynak her taramada hata verdiği için kapatıldı (`verification_status: blocked_from_server`). Bunların 10'u HRPeak'in Cloudflare arkasındaki SaaS ön yüzünde (Aksigorta, Albaraka Türk, Architecht, BİM, HDI Sigorta, Innova, Mapfre Sigorta, Vakıf Katılım, Vodafone Türkiye, Ziraat Teknoloji) ve hepsi aynı Cloudflare adreslerine çözümleniyor; kendi sunucusunda barınan HRPeak kaynakları (ROKETSAN, Ziraat Katılım, Emlak Katılım) etkilenmiyor. Kuveyt Türk ve Türk Telekom Türkiye dışı trafiğe yanıt vermiyor. Tablodaki sayılar kapatma sonrasıdır. Bot Türkiye IP'li bir makineye taşınırsa bu kaynaklar yeniden etkinleştirilebilir.
 
-**Indeed:** Indeed Türkiye API'si VPS'ten proxy olmadan çalışıyor (HTTP 200). Ancak Türkiye'de bu profile uygun ilan çok az: İngilizce "junior ..." sorguları son yedi günde sıfır sonuç veriyor; Türkçe yeni mezun sorgularında çıkan ilanların hiçbiri yeni mezun yazılım ilanı değildi (yönetici asistanı, 5+ yıl yazılım müdürü, satış mühendisi). Bu yüzden Türkçe sorgu eklenmedi; LinkedIn ana kaynaktır.
+**Indeed:** Indeed Türkiye API'si VPS'ten proxy olmadan çalışıyor (HTTP 200). Arama bütün kelimeleri birlikte istediği için uzun sorgular boş döner: "junior software engineer" tarih sınırı olmadan bile sıfır sonuç verdi. 31 Aralık 2026 ölçümünde 27 kısa kelime ve son 30 günle toplam 11 ilan filtreden geçti (3'ü sonradan elenen "Müdürü" ilanları); bunların hepsini yakalayan 8 kelime `INDEED_QUERIES` olarak seçildi. Indeed ayda birkaç ilan ekleyen küçük bir kaynaktır; LinkedIn ana kaynak olmaya devam eder.
 
 ## 4. Dosya haritası
 
@@ -45,7 +45,7 @@ Kaynak: `SOURCE_COVERAGE.md`, `source_audit.json`, `program_audit.json`. Sayıla
 | `main.py` | Ayar kontrolü, DB/scheduler, ilk tarama, Telegram polling |
 | `config.py` | Ortam değişkenleri, loglama, arama sorguları |
 | `scheduler.py` | Saatler, çakışma kilitleri, kayıt ve teslim döngüsü |
-| `bot.py` | /start, /durum, /tara |
+| `bot.py` | /start, /durum, /tara, /basvurular ve ilan düğmeleri |
 | `database.py` | SQLite, tekrar önleme, kalıcı kuyruk, program durumu |
 | `notifier.py` | Telegram HTTP gönderimi ve tekrar deneme |
 | `watchlist.py` | Radar, ad normalizasyonu, profil filtresi |
@@ -69,12 +69,11 @@ Kaynak: `SOURCE_COVERAGE.md`, `source_audit.json`, `program_audit.json`. Sayıla
 | `tools/verify_candidates.py` | Aday kaynakları gerçek okuyucuyla toplu doğrulama |
 | `tools/seed_domains.py` | Radar adı → resmi ana site eşlemesi; keşif girdisi üretir |
 | `tools/add_sources.py` | Aday kayıtları companies.json'a ekler/günceller |
-| `tools/` | Keşif, audit, rapor, radar eşitleme, paketleme |
+| `tools/` | Keşif, audit, rapor, radar eşitleme |
 | `tests/` | Filtre, DB, kuyruk ve adapter regresyon testleri |
 | `SOURCE_COVERAGE.md`, `BANK_COVERAGE.md` | Genel/banka kaynak durumları |
-| `TRACKING.md`, `SERVER_UPDATE.md` | Tarihsel ilerleme ve sunucu aktarımı |
-| `.source-audit/` | Yerel keşif çıktıları; pakete dahil değil |
-| `dist/job-bot-update.zip` | Güncelleme paketi |
+| `SERVER_UPDATE.md` | Sunucu kurulumu ve güncelleme |
+| `.source-audit/` | Keşif araçlarının yerel çıktıları; git'e girmez, araçlar çalışınca oluşur |
 
 ## 5. Çalışma akışı
 
@@ -93,7 +92,7 @@ Zamanlayıcı veya /tara
                   Başarılıysa işaretle; değilse tekrar
 ```
 
-`main.py` token/chat ayarlarını kontrol eder, DB'yi hazırlar, scheduler'ı başlatır, durum mesajı gönderir ve ilk taramaları çalıştırır. Ardından polling ile komut dinler. `python main.py` denetim komutu değildir; gerçek ayarlar varsa DB'yi değiştirir ve bildirim gönderir.
+`main.py` token/chat ayarlarını kontrol eder, DB'yi hazırlar, scheduler'ı başlatır, durum mesajı gönderir ve ilk taramaları arka planda başlatır. Tarama sürerken polling ile komut ve düğmeleri dinler. `python main.py` denetim komutu değildir; gerçek ayarlar varsa DB'yi değiştirir ve bildirim gönderir.
 
 Şirketler dört işçiyle eşzamanlı okunur. Her kaynağın okuyucu durumu ayrıdır; bir hata diğerlerini durdurmaz. Hata veren kaynağın yarım sonucu tam başarı sayılmaz. Şirket, program ve mail okuyucuları şirket döngüsünde sırayla çalışır. Kilitler aynı döngünün üst üste binmesini önler; uzun tarama sırasında yeni tetikleme yeni tam tarama başlatmayabilir.
 
@@ -104,11 +103,12 @@ Saat dilimi **Europe/Istanbul**. Tablo `scheduler.py` tetikleyicilerini gösteri
 | İş | Plan |
 |---|---|
 | Şirket + program + IMAP | Gece dahil 24 saat, varsayılan 15 dakika aralık |
+| Günlük özet ve hatırlatmalar | Günde bir, `DIGEST_HOUR` (varsayılan 19:00) sonrasında; gönderilemezse 5 dakikada bir yinelenir |
 | Bekleyen bildirimler | 2 dakika aralık; şirket döngüsü sonunda da denenir |
 | LinkedIn/Indeed gündüz | 08:00–18:45; her saatin 00, 15, 30, 45. dakikası |
 | LinkedIn/Indeed akşam | 19:00, 19:45, 20:00, 20:45, 21:00, 21:45, 22:00, 22:45, 23:00, 23:45 |
 | LinkedIn/Indeed gece | 00:00–07:59 planlı tarama yok |
-| /tara | Gece kısıtını aşar; şirket döngüsünü de çalıştırır |
+| /tara | Gece kısıtını aşar; bot kapalıyken yazılıp 10 dakikadan eski kalmış komut yok sayılır; şirket döngüsünü de çalıştırır |
 | DB temizliği | Pazartesi 08:05; bildirilmiş 3650 günden eski kayıtlar |
 
 Akşam planı kesintisiz 45 dakika değildir: cron dakika 0,45 kullanır. Eski yorumlardaki gece hiç tarama yok ifadesi şirket/programlar için geçersizdir. DB fonksiyonunun varsayılanı 30 gün olsa da scheduler 3650 gün geçirir. Bekleyen bildirimler temizlenmez.
@@ -117,31 +117,47 @@ Akşam planı kesintisiz 45 dakika değildir: cron dakika 0,45 kullanır. Eski y
 
 ## 7. Uygunluk filtresi
 
-Merkez karar `watchlist.relevant(title, description)` fonksiyonudur. Türkçe karakterler ve harf büyüklüğü normalize edilir. Bu kural tabanlı filtredir; anlamı kusursuz anlayan bir dil modeli değildir.
+Merkez karar `watchlist.assess(title, description)` fonksiyonudur; uygun ilanın deneyim etiketini, uygun değilse boş metin döner. `relevant()` aynı kararın evet/hayır halidir. Türkçe karakterler ve harf büyüklüğü normalize edilir. Bu kural tabanlı filtredir; anlamı kusursuz anlayan bir dil modeli değildir.
 
-Önce senior/lead gibi başlıklar ve algılanan açık 3+ yıl deneyim koşulları elenir. Tanınan programlar, genel graduate/MT/genç yetenek ve uzman yardımcısı ifadeleri ayrıca değerlendirilir. Normal roller için teknoloji başlığı VE junior/yeni mezun kanıtı gerekir.
+Önce senior/lead gibi başlıklar ve 1 yıldan fazla deneyimi şart koşan ilanlar elenir (`watchlist.py` içinde `MAX_YEARS`). Tercih edilen, "en fazla" ve askerlik süreleri zorunlu yıl sayılmaz. Junior/yeni mezun kanıtı olan teknoloji ilanları ve teknoloji alanı belli programlar geçer. Junior yazmayan ilanlarda başlık açıkça yazılım/veri alanını göstermeli, şart metni okunabilmeli ve metin kıdem istememelidir ("experienced engineer", "mid-level", "solid experience", tercihen 3+ yıl gibi).
 
-Kanıt başlıkta veya açıklamada açık yeni mezun kabulü, deneyim aranmaması, 0–1/0–2 yıl gibi ifadeler olabilir. Deneyim belirtilmemesi kanıt değildir. Junior çalışanlara mentorluk yapma ifadesi adayın junior olduğunu göstermez.
+| Etiket | Anlamı |
+|---|---|
+| 🟢 Yeni mezun / junior | Başlıkta veya metinde açık erken kariyer kanıtı var |
+| 🟡 1 yıl deneyim istiyor | Zorunlu alt sınır 1 yıl; "1-3 yıl" gibi aralıklar da buraya girer |
+| ⚪ Deneyim şartı yazmıyor | Zorunlu bölümde yıl veya deneyim ifadesi bulunamadı; kolay ilan olduğu anlamına gelmez |
+| 🟠 Yıl yazmıyor ama deneyim bekliyor | Yıl yok, ancak bir teknolojide deneyim zorunlu |
+| 🎓 Staj | Teknik staj; öğrencilik ifadesi bulunamadı |
+| 🎓 Staj: mezunlar da başvurabilir | Metin mezunları veya yeni mezunları da kabul ediyor |
+| 🎓 Staj / öğrenci programı | Metinde yalnız öğrencilik ifadesi var |
+
+**Baykar stajları:** Her staj dönemi Baykar'ın panosunda ayrı bir ilan türüdür ve numarası değişir (2027 Yaz: 305). Okuyucu türleri sitenin kendi listesinden (`types_url`) alır; yeni dönem yayımlanınca ayar değişikliği gerekmez. Tür listesi okunamazsa kaynak hata verir.
 
 | Örnek | Yaklaşım |
 |---|---|
-| Junior Java Developer | Teknoloji ve erken kariyer kanıtıyla kabul |
-| Backend Developer + açık yeni mezun kabulü | Desteklenen açıklama ifadesiyle kabul |
-| Senior Data Engineer | Kıdem nedeniyle eleme |
-| Software Engineer + en az 3 yıl | Deneyim nedeniyle eleme |
-| Software Engineer + deneyim bilgisi yok | Belirsizlik nedeniyle eleme |
-| Uzman Yardımcısı / Uzm. Yrd. | Teknoloji şartı olmayan ayrı kural |
-| Management Trainee / Graduate Program | Teknoloji şartı olmayan program kuralı |
+| Junior Java Developer | 🟢 |
+| Software Engineer + en az 2 yıl | Deneyim nedeniyle eleme |
+| Software Engineer + şart metni okunamadı | Belirsizlik nedeniyle eleme |
+| Business Development Intern, Legal Intern | Teknik alan yok, eleme |
+| Uzman Yardımcısı / Management Trainee / Graduate Program | Başlık teknoloji alanını gösteriyorsa kabul |
 
-Genel program kuralı teknoloji dışı MT ilanlarını da getirebilir. Bütün kaynaklarda tek kapsamlı öğrenci sınıflandırıcısı yoktur; TUSAŞ gibi bazı okuyucular açık staj/burs türlerini ayırır. Başlığı yalnız Engineer olan veya yeni mezun kabulünü farklı ifade eden ilanlar kaçabilir. 3+ yılın tercih olarak yazılması da kurala takılabilir. Düzeltmeler gerçek örnek ve anlamlı testle yapılmalıdır.
+Kariyer.net e-postalarında açıklama olmadığı için yalnız başlığından uygunluğu anlaşılan ilanlar geçer. Alanı başlıkta yazmayan genel staj programları ve başlığı yalnız Engineer olan ilanlar kaçabilir. Düzeltmeler gerçek örnek ve anlamlı testle yapılmalıdır.
 
 ## 8. LinkedIn ve Indeed kapsamı
 
-Bütün ilanlar alınmaz. 27 hedef sorgu, sorgu başına 15 sonuç, son 7 gün ve İstanbul/Türkiye ayarı kullanılır. LinkedIn açıklaması alınması istenir; ardından ortak filtre uygulanır. Sorgular arasında bekleme ve sorgu başına hata izolasyonu vardır.
+Bütün ilanlar alınmaz. LinkedIn'de 26 hedef sorgu, sorgu başına 15 sonuç ve son 7 gün; Indeed'de 8 kısa sorgu (`INDEED_QUERIES`), sorgu başına 150 sonuç ve son 30 gün kullanılır. Konum ikisinde de İstanbul/Türkiye'dir. LinkedIn açıklaması alınması istenir; ardından ortak filtre uygulanır. Sorgular arasında bekleme ve sorgu başına hata izolasyonu vardır.
 
 Resmi şirket taraması radar dosyasına bağlıdır. LinkedIn/Indeed sonuçları aynı şirket whitelist'ine kilitli değildir; profile uyan başka işverenler gelebilir. Sonuç sınırı, sıralama, konum ve erişim kapsamı etkiler. Bu ortamda gerçek LinkedIn/Indeed → Telegram uçtan uca akışı yeniden doğrulanmadı.
 
 **Bilinen kütüphane hatası (python-jobspy 1.1.80):** LinkedIn açıklaması çekilirken ilan sayfasında "Seniority level" alanı yoksa kütüphane `None.lower()` ile çöker ve tek ilan bütün sorguyu düşürür. Açıklama getirme önceden kapalıyken bu yol hiç çalışmadığı için hata görünmüyordu; açıldıktan sonra sunucuda bütün LinkedIn/Indeed sorguları `'NoneType' object has no attribute 'lower'` hatası verdi. `scrapers/jobspy_scraper.py` eksik alanı boş metne çeviren hedefli bir yama uygular ve LinkedIn ile Indeed'i ayrı çağırır; böylece bir sitenin hatası diğerinin sonuçlarını silmez. Kütüphane sürümü yükseltilirse yamanın hâlâ gerekip gerekmediği kontrol edilmelidir.
+
+**Sessiz kayıplar:** Kütüphane, LinkedIn'in reddettiği (429) aramada boş liste, indirilemeyen ilanda boş açıklama döndürür; ikisi de "ilan yok" gibi görünür. `watch_jobspy()` istekleri izler ve bunları ayırır:
+
+- Okunamayan arama sonraki taramada ilk sırada denenir. Bir site üst üste 3 aramayı reddederse o taramada daha fazla istek gönderilmez.
+- Okunmuş LinkedIn ilanlarının metni süreç belleğinde tutulur (en çok 1000 ilan) ve yeniden indirilmez. Metni gelmeyen ilan saklanmaz, sonraki taramada yeniden denenir. Üst üste 5 metin gelmezse o taramada yenisi istenmez.
+- LinkedIn ve Indeed TR ayrı kaynaklar olarak ortak alarma girer. Aramaların en az yarısı okunamazsa, aynı arama üst üste iki taramada kaçarsa veya yeni ilan metinlerinin çoğu gelmezse tarama hatalı sayılır; `SOURCE_ALERT_AFTER` hatalı taramadan sonra Telegram'a haber gider. Tek tük kayıplar yalnız loga yazılır.
+
+**Açıklama biçimi:** JobSpy metni Markdown verir (`3\+ years`, ayrı satırda `**3-5 yıl**`). `plain_text()` bunu düz metne çevirmezse filtre deneyim yılını okuyamaz.
 
 ## 9. Kaynağı nasıl buluyor ve doğruluyorum?
 
@@ -216,7 +232,15 @@ Hız İş Habercisi teslim sıklığına bağlıdır; bot e-posta gelmeden ilan�
 
 Yeni ilan `notified=0` ve JSON payload ile SQLite'a yazılır. Telegram başarısından sonra bildirilmiş yapılır; hatada kuyrukta kalır. Teslim döngüsü ilk başarısız mesajda durur, sonraki mesajlar gecikebilir.
 
-Gönderici bir çağrıda üç deneme yapar; 429'da Telegram bekleme süresini kullanır. İlanlar arasında 1,5 saniye bekler. Kaynak hata alarmları süreç belleğinde kaynak başına altı saatle sınırlandırılır; yeniden başlatma belleği sıfırlar.
+⚪ ve 🟠 etiketli ilanlar `digest=1` ile yazılır ve anlık teslime girmez; `run_daily_summary` onları günde bir, onarlı mesajlarla gönderir. Süresi iki gün içinde dolan ilan bu ayrımın dışındadır ve hemen gider (`watchlist.waits_for_digest`). Aynı görev önce son başvurusuna 3 gün kalan işaretlenmemiş ilanları (yalnız öğrencilere açık stajlar hariç), sonra 14 gündür dönüş gelmeyen başvuruları birer kez hatırlatır. Gönderilen her mesajın ilanları hemen işaretlendiği için yarım kalan özet baştan tekrarlanmaz.
+
+Başvuru durumu `jobs` tablosundadır: `status` (applied, reply, rejected, skipped), `applied_at`, `replied`. Düğmeler `database.STATUS_CHANGES` tablosundaki geçişleri yapar; ilanın güncel durumuna uymayan eski bir düğme kaydı değiştirmez. Düğmeler ve `/basvurular` yalnız `TELEGRAM_CHAT_ID` sohbetinde çalışır. Durumu işaretlenmiş kayıtlar DB temizliğinde silinmez.
+
+Son başvuru tarihi yalnız kaynağın tarih verdiği ilanlarda bulunur (`application_deadline`). Baykar stajlarının tarihi staj sayfasındaki dönem başlığından okunur (`internship_url`); okunamazsa ilan tarihsiz gelir. LinkedIn ve Indeed tarih vermez.
+
+Gönderici bir çağrıda üç deneme yapar; 429'da Telegram bekleme süresini kullanır. İlanlar arasında 1,5 saniye bekler. Tarayıcının tamamı çökerse gönderilen alarm süreç belleğinde altı saatle sınırlandırılır; yeniden başlatma belleği sıfırlar.
+
+Tek tek şirket ve program kaynaklarının durumu SQLite `source_health` tablosunda tutulur. Kaynak üst üste `SOURCE_ALERT_AFTER` (varsayılan 3) taramada okunamazsa bir kez toplu alarm, düzelince bir kez düzelme mesajı gider; yeniden başlatma alarmı tekrarlatmaz. Telegram gönderimi başarısızsa sonraki taramada yinelenir. `/durum` o an okunamayan kaynakları listeler.
 
 DB migration eski kayıtları bildirilmiş kabul ederek geçmişin yeniden gönderilmesini önler. Bekleyenler temizlenmez. Telegram kabulünden sonra yerel işaretlemeden önce süreç çökerse nadiren tekrar bildirim olabilir; kesin tek-sefer garantisi yoktur. Durum ekranındaki son kayıt zamanı bütün kaynakların son başarılı taraması değildir.
 
@@ -230,9 +254,9 @@ DB migration eski kayıtları bildirilmiş kabul ederek geçmişin yeniden gönd
 6. Yeni davranış için anlamlı regresyon testi ekle: yanlış ülke/marka, eksik sayfa, tekrar ID, kapalı ilan veya bozuk yanıt.
 7. Gerçek okuyucuyla hedefli canlı audit yap; hata veren/yarım kaynağı tamamlandı sayma.
 8. Uygun linkleri, program varsa ayrıca monitörü denetle.
-9. Kapsam ve devam notlarını güncelle, paketi yeniden oluştur.
+9. Kapsam ve devam notlarını güncelle.
 
-Desteklenen okuyucular arasında Lever, Greenhouse, Ashby, Workday, SmartRecruiters, Eightfold, FlowQ, Hirebridge, PCSx, Savunma Kariyer, SuccessFactors CSB, genel HTML ve şirkete özel adapterler bulunur. Yeni ayarların alan adları için benzer mevcut JSON kaydı ve okuyucunun gerçek kodu esas alınmalıdır.
+Desteklenen okuyucular arasında Lever, Greenhouse, Ashby, Workday, SmartRecruiters, Eightfold, FlowQ, Hirebridge, PCSx, Savunma Kariyer, SuccessFactors CSB ve Unify, Manatal, genel HTML ve şirkete özel adapterler bulunur. Yeni ayarların alan adları için benzer mevcut JSON kaydı ve okuyucunun gerçek kodu esas alınmalıdır.
 
 ## 14. Test ve audit komutları
 
@@ -248,7 +272,6 @@ python tools/report_coverage.py
 python tools/report_banks.py
 python watchlist.py
 python tools/sync_watchlist.py
-python tools/build_release.py
 # Kaynak keşif hattı (yalnız kamuya açık sayfaları okur; add_sources dışında ayar dosyası yazmaz):
 python tools/seed_domains.py            # .source-audit/seeds.json üretir
 python tools/discover_sources.py .source-audit/seeds.json --workers 16
@@ -362,7 +385,7 @@ Aşağıdaki hedefler bu oturumda incelendi fakat üretim adapteri tamamlanmadı
 | Kariyer.net e-posta yolu | `KariyerMailScraper` kod olarak hazır ve şirket döngüsüne bağlı; kullanıcı IMAP kimlik bilgisi paylaşmak istemediği için kurulmadı. Şablon doğrulaması `tools/check_kariyer_mail.py` ile kimlik bilgisi olmadan yapılabilir |
 | Hepsiburada, Demirören, Doğuş Teknoloji, Koç iştirakleri | Önceki oturumdan devam eden hedefler; bu oturumda çalışılmadı |
 
-Trendyol ve daha önce bağlanan şirketleri yeniden yapma; mevcut kayıtlarını kullan. Keşif çıktıları `.source-audit/discovered.json`, `boards.json`, `platform_sweep.json` ve `ats_sweep.json` içindedir; bunlar pakete girmez ve tarihli gözlemdir.
+Trendyol ve daha önce bağlanan şirketleri yeniden yapma; mevcut kayıtlarını kullan. Eski keşif çıktıları silindi; gerekirse keşif araçları yeniden çalıştırılır.
 
 ## 18. Hız ve doğruluk yaklaşımı
 
@@ -396,7 +419,7 @@ Gerekli gizli alanlar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. `DB_PATH` varsay
 
 `.env.example` içindeki eski `CHECK_INTERVAL_MINUTES`, `QUIET_START`, `QUIET_END` mevcut scheduler'ı yönetmez. `PROXY_URL` bütün okuyucuların proxy kullandığı anlamına gelmez; JobSpy çağrısına otomatik aktarılmaz. Ayarı değiştirirken kodda kullanıldığı nokta kontrol edilmelidir.
 
-Yerel ortam Python 3.14 sanal ortamıdır. requirements.txt bazı bağımlılıklarda alt sınır kullanır; tam kilit dosyası değildir. Sunucuda sürüm çözümlemesi, OS ve browser bağımlılıkları ayrıca doğrulanmalıdır. Gizli .env değerleri bu belgeye veya pakete konmaz.
+Yerel ortam Python 3.14 sanal ortamıdır. requirements.txt bazı bağımlılıklarda alt sınır kullanır; tam kilit dosyası değildir. Sunucuda sürüm çözümlemesi, OS ve browser bağımlılıkları ayrıca doğrulanmalıdır. Gizli .env değerleri bu belgeye veya git'e konmaz.
 
 ## 20. Sunucuya aktarım
 
@@ -404,7 +427,7 @@ Sunucunun yolu, servis adı ve çalışan Python sürümü burada doğrulanmadı
 
 1. Botu mevcut servis/yöntemle durdur.
 2. Bot klasörünü, .env ve DB_PATH ile belirtilen DB'yi yedekle. SQLite yedeğini süreç durduktan sonra al.
-3. Yeni ZIP'i bot klasörüne aç; .env, DB ve sanal ortamı silme.
+3. Yeni sürümü `git pull` ile al; .env, DB ve sanal ortamı silme.
 4. Mevcut sanal ortamda requirements.txt kur.
 5. Chromium'u botu çalıştıran kullanıcı için kur; Linux sistem bağımlılıkları yetki isteyebilir.
 6. Testleri ve sunucudan canlı audit'leri çalıştır. Yerel DNS/IP başarısı sunucuyu garanti etmez.
@@ -425,13 +448,7 @@ Windows browser kurulumu `python -m playwright install chromium`. Tarayıcı ger
 
 İlk taramada DB'de olmayan mevcut uygun ilanlar da bildirilir; bunlar o anda yeni yayınlanmış olmak zorunda değildir. Programların ilk okuması sessiz başlangıçtır. İki davranış farklıdır. Gerçek Telegram ve sunucu uçtan uca doğrulaması kullanıcı ortamında yapılmalıdır.
 
-## 21. Paketleme ve bütünlük
-
-`tools/build_release.py` açık izin listesiyle dosyaları paketler. `RELEASE_MANIFEST.json` her dosyanın SHA-256 değerini içerir. Kod, testler, araçlar, JSON ayar/audit dosyaları, radar, dokümanlar ve kamuya açık sertifika dahil edilir. .env, DB, log, venv, browser binary ve .source-audit dahil edilmez.
-
-Kod değişince eski ZIP kendiliğinden güncellenmez. Paketleme aracı tekrar çalıştırılmalı; yeni dokümanlar izin listesine eklenmelidir. ZIP sağlamlık testi kaynakların canlı başarısı veya sunucu dağıtımı yerine geçmez.
-
-## 22. Açık sınırlamalar ve bakım
+## 21. Açık sınırlamalar ve bakım
 
 - Tam radar bitmedi; banka engelleri ve büyük şirket keşifleri açık.
 - Sayfa değişikliği kesin program açılışı değildir.

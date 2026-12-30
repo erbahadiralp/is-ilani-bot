@@ -7,11 +7,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
-from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qsl, urlencode
+from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qsl, quote, urlencode
 
 import requests
 from bs4 import BeautifulSoup
-from watchlist import read_radar, relevant, program_name, matches, TECH, SENIOR, normalize
+from watchlist import deadline_day, LABELS, assess, read_radar, relevant, program_name, matches, TECH, SENIOR, normalize
 from .base import BaseScraper
 from .verified_tls import get_isbank
 
@@ -119,7 +119,8 @@ class CompanyScraper(BaseScraper):
     def _job(self, company, title, url, location="", description="", deadline="", published=""):
         if not title or urlsplit(url).scheme not in ("https", "http") or expired(deadline):
             return None
-        if not relevant(title, plain(description)):
+        label = assess(title, plain(description))
+        if not label:
             return None
         if company.get("country_scope") == "TR":
             known_tr = any(matches(location, k) for k in TR_LOCATIONS)
@@ -127,6 +128,7 @@ class CompanyScraper(BaseScraper):
                 return None
         return {"title": title.strip(), "company": company["name"], "source": "company",
                 "location": location or "Belirtilmemiş", "url": canonical(url), "program": program_name(title),
+                "experience": LABELS[label],
                 "application_deadline": deadline, "published_at": published}
 
     def _scrape_lever(self, company):
@@ -169,8 +171,10 @@ class CompanyScraper(BaseScraper):
             if not item.get("isListed", True):
                 continue
             locations = [item.get("location", "")] + [x.get("location", "") for x in item.get("secondaryLocations", [])]
+            # Bazi panolar konum alanina sehir yerine sirket adini yazar; o deger konum sayilmaz.
+            locations = [x for x in locations if x not in company.get("placeholder_locations", [])]
             job = self._job(company, item.get("title", ""), item.get("jobUrl") or item.get("applyUrl") or "",
-                            "; ".join(locations), item.get("descriptionPlain") or item.get("descriptionHtml", ""),
+                            "; ".join(locations) or company.get("location", ""), item.get("descriptionPlain") or item.get("descriptionHtml", ""),
                             published=item.get("publishedAt", ""))
             if job:
                 jobs.append(job)
@@ -304,8 +308,42 @@ class CompanyScraper(BaseScraper):
         raise ValueError("SmartRecruiters page limit reached")
 
     def _scrape_baykar(self, company):
-        jobs, seen, visited = [], set(), set()
-        url = company["api_url"]
+        """Is ilanlarini ve acik staj donemlerini okur.
+
+        Her staj donemi ayri bir ilan turudur ve numarasi donemden doneme degisir; bu yuzden turler
+        sitenin kendi listesinden alinir.
+        """
+        types = self._get_request(company["types_url"]).json()
+        rows = types.get("results") if isinstance(types, dict) else None
+        if not rows or types.get("next") or not all(isinstance(t.get("id"), int) for t in rows):
+            raise ValueError("Baykar job type list changed")
+        deadlines = self._baykar_deadlines(company)
+        jobs, seen = [], set()
+        for kind in rows:
+            deadline = deadlines.get(normalize(kind.get("text") or ""), "")
+            jobs += self._baykar_type(company, f"{company['api_url']}&type={kind['id']}", seen, deadline)
+        return jobs
+
+    def _baykar_deadlines(self, company):
+        """Staj donemi adi -> son basvuru tarihi. Tarih ek bilgidir; okunamazsa ilanlar tarihsiz bildirilir."""
+        if not company.get("internship_url"):
+            return {}
+        found = {}
+        try:
+            soup = BeautifulSoup(self._get_request(company["internship_url"]).text, "html.parser")
+            for head in soup.select(".internContentLeft h4"):
+                label = head.parent.find("h5", string=re.compile("Son Başvuru"))
+                value = label.find_next_sibling("p") if label else None
+                day = deadline_day(value.get_text(strip=True)) if value else ""
+                # Acik ilanin yaninda gecmis tarih duruyorsa sayfa guncellenmemistir; ilan bu yuzden atilmaz.
+                if day and not expired(day):
+                    found[normalize(head.get_text(" ", strip=True))] = day
+        except requests.RequestException as exc:
+            self.logger.warning("Baykar son basvuru tarihi okunamadi: %s", exc)
+        return found
+
+    def _baykar_type(self, company, url, seen, deadline=""):
+        jobs, visited, before = [], set(), len(seen)
         for _ in range(company.get("max_pages", 100)):
             if url in visited or urlsplit(url).netloc != urlsplit(company["api_url"]).netloc:
                 raise ValueError("Baykar pagination loop or unexpected host")
@@ -329,13 +367,13 @@ class CompanyScraper(BaseScraper):
                     raise ValueError("Baykar job URL missing")
                 job_url = urljoin(company["url"], "/tr/acik-pozisyonlar/detay/" + item["new_slug"])
                 details = self._detail(company, job_url)
-                job = self._job(company, title, job_url, "Türkiye", **details)
+                job = self._job(company, title, job_url, "Türkiye", **{**details, "deadline": details.get("deadline") or deadline})
                 if job:
                     jobs.append(job)
                 self.random_sleep(0.3, 0.6)
             url = data.get("next")
             if not url:
-                if len(seen) != data["count"]:
+                if len(seen) - before != data["count"]:
                     raise ValueError("Baykar pagination count mismatch")
                 return jobs
         raise ValueError("Baykar page limit reached")
@@ -400,6 +438,14 @@ class CompanyScraper(BaseScraper):
                 jobs.append(job)
         return jobs
 
+    @staticmethod
+    def _turkcell_page(company, item):
+        """Ilanin Turkcell sitesindeki sayfasi; ad kurali sitenin CreateFriendlyUrl islevinden alinmistir."""
+        slug = item["JobName"].lower().replace("i\u0307", "i").translate(str.maketrans("ğüşıöç", "gusioc"))
+        slug = re.sub(r"[`&~!@#$%^*_|=?;:'\",.<>{}\[\]\\/]", " ", slug)
+        slug = re.sub(r"\s+", "-", re.sub(r"\s-", " ", slug)).strip("-")
+        return f"{company['url']}/{quote(slug, safe='-()+')}-{item['JobID']}"
+
     def _scrape_turkcell(self, company):
         jobs, seen = [], set()
         for page in range(company.get("max_pages", 30)):
@@ -418,10 +464,24 @@ class CompanyScraper(BaseScraper):
             self.raw_count += len(fresh)
             for item in fresh:
                 seen.add(item.get("JobID"))
-                job = self._job(company, re.sub(r"^\d+\s*-\s*", "", item.get("JobName", "")),
-                                item.get("PortalURL", ""), item.get("Location", ""),
-                                item.get("StringJobQualification", ""), item.get("LastApplicationdate", ""),
+                if not item.get("JobName") or not item.get("JobID"):
+                    raise ValueError("Turkcell job name or ID missing")
+                portal = item.get("PortalURL") or ""
+                # Son basvuru gunu "o gunun 00:00'i" olarak gelir; yalniz tarih alinir ki ilan son gun elenmesin.
+                job = self._job(company, re.sub(r"^\d+\s*-\s*", "", item["JobName"]),
+                                portal or self._turkcell_page(company, item), item.get("Location", ""),
+                                item.get("StringJobQualification", ""), (item.get("LastApplicationdate") or "")[:10],
                                 item.get("JobPublishDate", ""))
+                if job and not portal:
+                    # Turkcell bazi ilanlari basvuru baglantisini girmeden yayimlar. Baglanti eklenince
+                    # adres degistigi icin ilan yeniden bildirilir.
+                    job["note"] = "ℹ️ Başvuru bağlantısı henüz açılmamış; eklenince yeniden haber verilecek."
+                    try:
+                        self._get_request(job["url"])
+                    except requests.HTTPError as exc:
+                        if exc.response is None or exc.response.status_code != 404:
+                            raise
+                        job["url"] = f"{company['url']}?ilan={item['JobID']}"  # Ad kurali tutmadi; liste sayfasi.
                 if job:
                     jobs.append(job)
         raise ValueError("Turkcell page limit reached; coverage incomplete")
@@ -431,6 +491,15 @@ class CompanyScraper(BaseScraper):
         if cached and time.monotonic() - cached[0] < 900:
             return cached[1]
         response = self._get_request(url)
+        page = urlsplit(response.url)
+        if (page.hostname or "").endswith(".bamboohr.com") and re.fullmatch(r"/careers/\d+", page.path):
+            # BambooHR sayfasi bos gelir; ilan metnini sayfanin kendi acik JSON ucu verir.
+            opening = (self._get_request(response.url.split("?")[0] + "/detail").json().get("result") or {}).get("jobOpening") or {}
+            if not opening.get("description"):
+                raise ValueError("BambooHR job description missing: " + url)
+            result = {"description": opening["description"]}
+            self._detail_cache[url] = (time.monotonic(), result)
+            return result
         soup = BeautifulSoup(response.text, "html.parser")
         for tag in soup.select("script:not([type='application/ld+json']), style, nav, footer, header"):
             tag.decompose()
@@ -439,6 +508,10 @@ class CompanyScraper(BaseScraper):
             value = schema[0]
             result = {"description": value.get("description", ""), "deadline": value.get("validThrough", ""),
                       "published": value.get("datePosted", "")}
+            body = soup.select_one(company["detail_selector"]) if company.get("detail_selector") else None
+            if body and len(plain(result["description"])) < 300:
+                # Bazi sayfalarin yapisal verisi yalniz tanitim cumlesi icerir; sartlar govdededir.
+                result["description"] += " " + body.get_text(" ", strip=True)
         else:
             content = soup.select_one(company.get("detail_selector", "main, article, #job-description, body"))
             if content is None:
@@ -845,6 +918,10 @@ class CompanyScraper(BaseScraper):
                     r"toplam\s*([\d.,]+)\s*İş\s*Gösteriliyor",
                     r"([\d.,]+)\s*İş\s*Gösteriliyor"]
         shown = next((m for m in (re.search(p, text, re.I) for p in counters) if m), None)
+        no_results = soup.select_one("#noresults")
+        if shown is None and no_results is not None and not soup.select('a[href*="/job/"]') and re.search(
+                r"eşleşen açık bir pozisyon yok|no open positions matching", no_results.get_text(" ", strip=True), re.I):
+            return []  # Pano calisiyor, yayinda ilan yok.
         if shown is None:
             raise ValueError("SuccessFactors CSB result count missing; layout or empty state must be checked")
         total = int(re.sub(r"[.,]", "", shown.group(1)))
@@ -864,6 +941,89 @@ class CompanyScraper(BaseScraper):
             if job:
                 jobs.append(job)
         return jobs
+
+    def _scrape_successfactors_unify(self, company):
+        """SuccessFactors'in yeni (Unify) arama sayfasi: ilanlari sayfanin kendi anonim JSON ucu verir."""
+        base = company["url"].rstrip("/")
+        page = self._get_request(base + "/search/", params={"q": ""})
+        if urlsplit(page.url).netloc != urlsplit(base).netloc:
+            raise ValueError("SuccessFactors Unify left the configured career host")
+        token = re.search(r"CSRFToken\s*[=:]\s*['\"]([^'\"]+)", page.text)
+        if token is None:
+            raise ValueError("SuccessFactors Unify page token missing; layout must be checked")
+        jobs, seen = [], set()
+        # Pano her dil icin ayri liste tutar; ayni ilan birden fazla dilde yayinlanabilir.
+        for locale in company.get("locales", ["tr_TR", "en_US"]):
+            in_locale = set()
+            for number in range(company.get("max_pages", 40)):
+                # POST yalniz arama icindir, basvuru gondermez.
+                response = requests.post(base + "/services/recruiting/v1/jobs", timeout=25, cookies=page.cookies,
+                    headers={"x-csrf-token": token.group(1)}, json={
+                        "locale": locale, "pageNumber": number, "sortBy": "date", "keywords": "", "location": "",
+                        "facetFilters": company.get("facet_filters", {}), "brand": "", "skills": [],
+                        "categoryId": 0, "alertId": "", "rcmCandidateId": ""})
+                response.raise_for_status()
+                data = response.json()
+                total = data.get("totalJobs") if isinstance(data, dict) else None
+                rows = data.get("jobSearchResult", []) if isinstance(data, dict) else None
+                if type(total) is not int or not isinstance(rows, list):
+                    raise ValueError("SuccessFactors Unify list schema changed")
+                fresh = 0
+                for row in rows:
+                    item = row.get("response") or {}
+                    key, title, slug = str(item.get("id") or ""), item.get("unifiedStandardTitle"), item.get("urlTitle")
+                    if not key or not title or not slug:
+                        raise ValueError("SuccessFactors Unify job identity missing")
+                    if key in in_locale:
+                        continue
+                    in_locale.add(key)
+                    fresh += 1
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    self.raw_count += 1
+                    places = item.get("jobLocationShort") or item.get("cust_joblocation") or []
+                    location = "; ".join(dict.fromkeys(plain(x) for x in places))
+                    job = self._read_csb_job(company, title, f"{base}/job/{slug}/{key}-{locale}/", location)
+                    if job:
+                        jobs.append(job)
+                if len(in_locale) >= total:
+                    break
+                if not fresh:
+                    raise ValueError("SuccessFactors Unify pagination ended before totalJobs")
+            else:
+                raise ValueError("SuccessFactors Unify page limit reached")
+        return jobs
+
+    def _scrape_manatal(self, company):
+        """careers-page.com (Manatal) panosu: sayfanin kendi acik JSON listesi."""
+        jobs, seen, url, visited = [], set(), company["api_url"], set()
+        for _ in range(company.get("max_pages", 20)):
+            if url in visited or urlsplit(url).netloc != urlsplit(company["api_url"]).netloc:
+                raise ValueError("Manatal pagination loop or unexpected host")
+            visited.add(url)
+            data = self._get_request(url).json()
+            if not isinstance(data, dict) or not isinstance(data.get("results"), list) or type(data.get("count")) is not int:
+                raise ValueError("Manatal list schema changed")
+            for item in data["results"]:
+                if not item.get("hash") or not item.get("position_name"):
+                    raise ValueError("Manatal job identity missing")
+                if item["hash"] in seen:
+                    continue
+                seen.add(item["hash"])
+                self.raw_count += 1
+                location = item.get("location_display") or ", ".join(
+                    x for x in (item.get("city"), item.get("country")) if x)
+                job = self._job(company, item["position_name"],
+                                company["url"].rstrip("/") + "/job/" + item["hash"], location, item.get("description", ""))
+                if job:
+                    jobs.append(job)
+            url = data.get("next")
+            if not url:
+                if len(seen) != data["count"]:
+                    raise ValueError("Manatal pagination count mismatch")
+                return jobs
+        raise ValueError("Manatal page limit reached")
 
     def _read_csb_job(self, company, title, url, location):
         if any(matches(title, term) for term in SENIOR):
