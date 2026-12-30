@@ -1,4 +1,4 @@
-# Job Hunter
+# İş İlanı Bulucu 
 
 Şirketlerin kariyer sayfalarını, LinkedIn'i ve Indeed'i tarayıp yeni mezun / junior yazılım ilanlarını Telegram'dan gönderen bot.
 
