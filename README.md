@@ -2,7 +2,7 @@
 
 Şirketlerin kariyer sayfalarını, LinkedIn'i, Indeed'i ve Kariyer.net'i tarayıp yeni mezun / junior yazılım ilanlarını Telegram'dan gönderen bot.
 
-- 95 şirket kaynağını 15 dakikada bir tarar.
+- 94 şirket kaynağını tarar: çoğunu 15 dakikada, sık sorguya izin vermeyenleri 2 saatte bir.
 - Senior ilanları ve 1 yıldan fazla deneyim isteyenleri eler, aynı ilanı iki kez göndermez.
 - Yeni mezun ve staj ilanlarını hemen, deneyim şartı belirsiz olanları günlük özette gönderir.
 - **Başvurdum / Geç** düğmeleriyle başvuruları takip eder, son başvuru tarihini hatırlatır.

@@ -1,5 +1,6 @@
 """Harici servis/canli Telegram kullanmadan regresyon testleri."""
 import ast
+from datetime import datetime, timedelta
 import importlib.util
 import json
 from pathlib import Path
@@ -205,6 +206,30 @@ class TrackingTests(unittest.TestCase):
         self.assertEqual(self.health_cycle(good), ([], ["A"]))
         self.assertIsNone(self.health_cycle(good))
         self.assertEqual(self.db.broken_sources(1), [])
+
+    def test_temporary_errors_alarm_only_after_a_day(self):
+        bad = [{"name": "A", "status": "error", "error": "429 Client Error: Too Many Requests for url: https://x"}]
+        for _ in range(5):
+            self.assertIsNone(self.health_cycle(bad))
+        self.assertIsNone(self.health_cycle([{"name": "A", "status": "skipped"}]))  # Sirasi gelmeyen kaynak duzelmis sayilmaz.
+        self.assertEqual(self.db.broken_sources(3), ["A"])
+        with self.db._get_conn() as conn:
+            conn.execute("UPDATE source_health SET since=?", ((datetime.now() - timedelta(hours=25)).isoformat(),))
+        self.assertEqual(self.health_cycle(bad), (["A"], []))
+        self.assertIsNone(self.health_cycle([{"name": "A", "status": "skipped"}]))
+        self.assertEqual(self.health_cycle([{"name": "A", "status": "ok"}]), ([], ["A"]))
+
+    def test_errors_are_explained_in_plain_turkish(self):
+        from source_errors import explain
+        for error, words, temporary in [
+            ("429 Client Error: Too Many Requests for url: https://a/503", "geri çeviriyor", True),
+            ("HTTPSConnectionPool(host='a', port=443): Read timed out. (read timeout=25)", "yanıt vermiyor", True),
+            ("HTTPSConnectionPool(host='a', port=443): Max retries exceeded with url: /x", "bağlanılamıyor", True),
+            ("404 Client Error: Not Found for url: https://a", "kaldırılmış", False),
+            ("Workday list schema changed", "yapısı değişmiş", False)]:
+            text, is_temporary = explain(error)
+            self.assertIn(words, text)
+            self.assertEqual(is_temporary, temporary)
 
     def test_single_failure_resets_and_removed_source_is_forgotten(self):
         bad, good = [{"name": "A", "status": "error", "error": "429"}], [{"name": "A", "status": "ok"}]

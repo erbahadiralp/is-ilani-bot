@@ -8,7 +8,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scrapers.company_scraper import CompanyScraper
+from scrapers.company_scraper import SLOW_PAUSE, SLOW_TYPES, CompanyScraper
 
 if __name__ == "__main__":
     scraper = CompanyScraper()
@@ -16,6 +16,7 @@ if __name__ == "__main__":
     selected = set(sys.argv[1:])
     def check(company):
         worker = CompanyScraper()
+        worker.pause = SLOW_PAUSE if company.get("type") in SLOW_TYPES else 0
         row = {"name": company["name"], "url": company["url"], "checked_at": datetime.now(timezone.utc).isoformat()}
         try:
             jobs = worker.scrape_company(company)

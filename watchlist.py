@@ -15,6 +15,13 @@ def normalize(value):
 def matches(text, keyword):
     return bool(re.search(r"(?<!\w)" + re.escape(normalize(keyword)) + r"(?!\w)", normalize(text)))
 
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u23E9-\u23FF\u2139\u21A9\u21AA][\uFE0F\u200D]*")
+
+
+def without_emoji(text):
+    return " ".join(EMOJI.sub(" ", text).split()) if EMOJI.search(text) else text
+
+
 def deadline_day(value):
     """Kaynaklarin farkli bicimdeki son basvuru tarihini YYYY-MM-DD yapar; okunamayan deger icin bos metin."""
     text = str(value or "").strip()
@@ -82,13 +89,13 @@ def program_name(title):
 # ─── Junior yazmayan ilanlar ve stajlar icin kurallar (normalize edilmis metinde calisir) ───
 MAX_YEARS = 1  # Bundan fazla deneyimi sart kosan ilan elenir; "1-3 yil" gibi araliklarda alt sinir sayilir.
 LABELS = {
-    "early": "🟢 Yeni mezun / junior",
-    "low_years": "🟡 1 yıl deneyim istiyor",
-    "open": "⚪ Deneyim şartı yazmıyor",
-    "expects": "🟠 Yıl yazmıyor ama deneyim bekliyor",
-    "intern": "🎓 Staj",
-    "intern_grad": "🎓 Staj: mezunlar da başvurabilir",
-    "student": "🎓 Staj / öğrenci programı: öğrencilere yönelik",
+    "early": "Yeni mezun / junior",
+    "low_years": "1 yıl deneyim istiyor",
+    "open": "Deneyim şartı yazmıyor",
+    "expects": "Yıl yazmıyor ama deneyim bekliyor",
+    "intern": "Staj",
+    "intern_grad": "Staj: mezunlar da başvurabilir",
+    "student": "Staj / öğrenci programı: öğrencilere yönelik",
 }
 # Bu etiketli ilanlar aninda degil, gunluk ozette bildirilir.
 DIGEST_LABELS = {LABELS["open"], LABELS["expects"]}

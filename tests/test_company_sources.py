@@ -27,6 +27,7 @@ class CompanySourcesTests(unittest.TestCase):
         self.scraper.logger = logging.getLogger("test.company")
         self.scraper.random_sleep = Mock()
         self.scraper._detail_cache = {}
+        self.scraper._workday_details = {}
         self.company = {"name":"Test", "country_scope":"TR", "url":"https://example.com/jobs",
                         "selector":"a.job", "type":"generic"}
 
@@ -264,10 +265,10 @@ class CompanySourcesTests(unittest.TestCase):
         job = self.scraper._job(self.company, "Software Intern", "https://example.com/1", "İstanbul")
         with patch.object(notifier, "_send_message", return_value=True) as send, patch.object(notifier.time, "sleep"):
             notifier.send_job_alert(job)
-            self.assertIn("<b>Deneyim:</b> 🎓 Staj", send.call_args.args[0])
+            self.assertIn("\nStaj\n", send.call_args.args[0])
             # Eski kuyruktaki etiketsiz kayitlar da gonderilebilmeli.
             notifier.send_job_alert({k: v for k, v in job.items() if k != "experience"})
-            self.assertNotIn("Deneyim:", send.call_args.args[0])
+            self.assertNotIn("Staj", send.call_args.args[0])
 
     def test_source_alert_escapes_html_and_fits_telegram_limit(self):
         import notifier
@@ -569,7 +570,7 @@ class CompanySourcesTests(unittest.TestCase):
                  "https://example.com/feed?page=1&type=412":{"count":3,"next":None,"results":rows}}
         jobs = self.baykar(types, pages)
         self.assertEqual([(j["title"].split("| ")[-1], j["experience"]) for j in jobs],
-                         [("Junior Java Developer","🟢 Yeni mezun / junior"),("Web Yazılım Geliştirme","🎓 Staj")])
+                         [("Junior Java Developer","Yeni mezun / junior"),("Web Yazılım Geliştirme","Staj")])
         for broken in ({}, {"results":[]}, {"next":"https://example.com/types?page=2","results":types["results"]}, {"results":[{"text":"İş"}]}):
             with self.assertRaises(ValueError):  # Tur listesi okunamazsa stajlar sessizce kaybolmamali.
                 self.baykar(broken, pages)
@@ -701,11 +702,84 @@ class CompanySourcesTests(unittest.TestCase):
                 raise ValueError("broken source")
             worker.raw_count = 1
             return [{"url":"https://example.com/job"}]
-        with patch.object(CompanyScraper,"scrape_company",scrape):
+        with patch.object(CompanyScraper,"scrape_company",scrape), patch("scrapers.company_scraper.database.get_state", return_value=""):
             self.assertEqual(len(reader.scrape()),1)
             self.assertEqual(len(reader.scrape()),1)
         self.assertEqual(len(reader.source_results),2)
         self.assertEqual([r["status"] for r in reader.source_results],["ok","error"])
+
+    def slow_scan(self, state, companies, limited=(), retry_after=None):
+        """Bir taramayi ag olmadan calistirir; sorulan kaynaklari ve sonuclari doner."""
+        asked = []
+        def scrape(worker, company):
+            asked.append((company["name"], worker.pause > 0))
+            if company["name"] in limited:
+                reply = requests.Response()
+                reply.status_code = 429
+                if retry_after:
+                    reply.headers["Retry-After"] = retry_after
+                raise requests.HTTPError("429 Client Error: Too Many Requests", response=reply)
+            return []
+        self.scraper.companies = companies
+        with patch.object(CompanyScraper, "scrape_company", scrape), \
+             patch("scrapers.company_scraper.database.get_state", side_effect=lambda key: state.get(key, "")), \
+             patch("scrapers.company_scraper.database.set_state", side_effect=state.__setitem__):
+            self.scraper.scrape()
+        return asked, {r["name"]: r["status"] for r in self.scraper.source_results}
+
+    def later(self, state, hours):
+        waits = json.loads(state["source_waits"])
+        state["source_waits"] = json.dumps({k: (datetime.fromisoformat(v) - timedelta(hours=hours)).isoformat() for k, v in waits.items()})
+
+    def test_rate_limited_platforms_are_read_in_turns(self):
+        companies = [{"name": "Fast", "type": "generic"}] + [{"name": f"W{i}", "type": "workday"} for i in range(16)]
+        state, seen = {}, []
+        for _ in range(8):  # 15 dakikada bir, toplam iki saat.
+            asked, results = self.slow_scan(state, companies)
+            self.assertIn(("Fast", False), asked)
+            slow = [name for name, paused in asked if paused]
+            self.assertEqual(len(slow), 2)
+            self.assertEqual(sum(status == "skipped" for status in results.values()), 14)
+            seen += slow
+        self.assertEqual(sorted(seen), sorted(c["name"] for c in companies[1:]))
+        self.assertEqual(len(self.slow_scan(state, companies)[0]), 1)  # Hepsi okundu; sure dolmadan yeniden sorulmaz.
+        self.later(state, 2)
+        self.assertEqual(len(self.slow_scan(state, companies)[0]), 3)
+
+    def test_429_stops_the_platform_for_this_scan_and_honours_retry_after(self):
+        companies = [{"name": "HSBC", "type": "eightfold"}, *({"name": f"W{i}", "type": "workday"} for i in range(16)), {"name": "Fast", "type": "lever"}]
+        state = {}
+        asked, results = self.slow_scan(state, companies, limited=("W0", "Fast"))
+        self.assertEqual({name for name, _ in asked}, {"HSBC", "W0", "Fast"})
+        self.assertEqual((results["W0"], results["Fast"], results["W1"]), ("error", "error", "skipped"))
+        self.assertEqual({name for name, _ in self.slow_scan(state, companies)[0]}, {"W1", "W2", "W3"})  # Takilan kaynak sirayi tutmaz.
+        self.later(state, 1.01)
+        self.assertIn("Fast", [name for name, _ in self.slow_scan(state, companies)[0]])
+        state = {}
+        self.slow_scan(state, companies, limited=("W0",), retry_after="3600")
+        self.assertEqual({name for name, _ in self.slow_scan(state, companies)[0]}, {"Fast"})  # Site sure verdiyse hepsi bekler.
+        state = {}
+        self.slow_scan(state, companies, limited=("Fast",), retry_after="10800")
+        self.later(state, 2.9)
+        self.assertNotIn("Fast", [name for name, _ in self.slow_scan(state, companies)[0]])
+
+    def test_closed_search_button_means_no_openings_only_when_page_says_so(self):
+        from scrapers.successfactors_browser import open_results
+        page = Mock()
+        button = page.get_by_role.return_value.first
+        button.is_enabled.side_effect = [False, True]
+        self.assertTrue(open_results(page, ["Search Jobs"]))
+        button.click.assert_called_once()
+        button.is_enabled.side_effect = None
+        button.is_enabled.return_value = False
+        page.inner_text.return_value = "Seçimlerinizle eşleşen iş yok. Aramanızı genişletmeyi deneyin."
+        self.assertFalse(open_results(page, ["İş Ara"]))
+        page.inner_text.return_value = "Bakım çalışması"
+        with self.assertRaises(ValueError):
+            open_results(page, ["İş Ara"])
+        button.wait_for.side_effect = TimeoutError
+        with self.assertRaises(ValueError):
+            open_results(page, ["İş Ara"])
 
     def test_removed_program_is_not_requested(self):
         from scrapers.program_scraper import ProgramScraper

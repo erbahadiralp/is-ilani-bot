@@ -14,7 +14,8 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 import config
-from watchlist import LABELS, deadline_day, waits_for_digest
+from source_errors import explain
+from watchlist import LABELS, deadline_day, waits_for_digest, without_emoji
 
 logger = logging.getLogger("database")
 
@@ -180,12 +181,17 @@ def pending_alerts(limit=100):
     """Hemen gonderilecek ilanlar; gunluk ozeti bekleyenler pending_digest ile okunur."""
     with _get_conn() as conn:
         rows = conn.execute("SELECT id, payload FROM jobs WHERE notified = 0 AND digest = 0 ORDER BY found_at LIMIT ?", (limit,)).fetchall()
-    return [(row["id"], json.loads(row["payload"])) for row in rows]
+    return [(row["id"], _payload(row["payload"])) for row in rows]
+
+
+def _payload(text):
+    """Kayitli ilan. Eski etiketlerdeki ve ilan basligindaki emojiler ayiklanir; adres oldugu gibi kalir."""
+    return {k: without_emoji(v) if isinstance(v, str) and k != "url" else v for k, v in json.loads(text).items()}
 
 
 def _job_row(row):
     """Kayitli ilan + takip alanlari. Cok eski kayitlarda payload bulunmaz; sutunlar kullanilir."""
-    job = json.loads(row["payload"]) if row["payload"] else {k: row[k] for k in ("title", "company", "location", "source", "url")}
+    job = _payload(row["payload"]) if row["payload"] else {k: row[k] for k in ("title", "company", "location", "source", "url")}
     return {**job, "id": row["id"], "deadline": row["deadline"] or "", "status": row["status"] or "",
             "applied_at": row["applied_at"] or "", "replied": bool(row["replied"])}
 
@@ -272,16 +278,18 @@ def update_source_health(kind, results, threshold):
     Tabloda yalniz bozuk kaynaklar durur. Alarm verilmis kaydin duzelmesi, mesaj gonderilip
     mark_source_alerts cagrilana kadar silinmez; boylece basarisiz Telegram gonderimi yinelenir.
     """
-    errors = {r["name"]: r.get("error", "") for r in results if r["status"] != "ok"}
+    errors = {r["name"]: r.get("error", "") for r in results if r["status"] == "error"}
+    skipped = {r["name"] for r in results if r["status"] == "skipped"}  # Bu taramada sirasi gelmedi.
     names = {r["name"] for r in results}
     now = datetime.now().isoformat()
+    day_ago = (datetime.now() - timedelta(days=1)).isoformat()
     with _get_conn() as conn:
         for name, error in errors.items():
             conn.execute("INSERT INTO source_health(kind,name,failures,error,since) VALUES(?,?,1,?,?) "
                          "ON CONFLICT(kind,name) DO UPDATE SET failures=failures+1, error=excluded.error", (kind, name, error, now))
         recovered = []
         for row in conn.execute("SELECT name, alerted FROM source_health WHERE kind=?", (kind,)).fetchall():
-            if row["name"] in errors:
+            if row["name"] in errors or row["name"] in skipped:
                 continue
             if row["name"] in names and row["alerted"]:
                 recovered.append(row["name"])
@@ -289,6 +297,8 @@ def update_source_health(kind, results, threshold):
                 conn.execute("DELETE FROM source_health WHERE kind=? AND name=?", (kind, row["name"]))
         broken = [dict(r) for r in conn.execute("SELECT name, error, since FROM source_health "
                   "WHERE kind=? AND alerted=0 AND failures>=? ORDER BY name", (kind, threshold))]
+    if kind != "jobspy":  # Bir gorunup bir kaybolan 429 ve baglanti hatasi, ancak bir gun hic okunamazsa haber verilir.
+        broken = [r for r in broken if r["since"] <= day_ago or not explain(r["error"])[1]]
     return broken, sorted(recovered)
 
 

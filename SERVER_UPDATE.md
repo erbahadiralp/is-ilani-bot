@@ -1,6 +1,6 @@
 # Sunucu güncellemesi (git ile)
 
-Güncel durum (30 Aralık 2026): 95 etkin kaynak. VPS'ten erişilemeyen 12 kaynak kapatıldı; ayrıntısı PROJE_DOKUMANTASYONU.md içindedir. Ayrıntılı kapsam ve kalan işler [PROJE_DOKUMANTASYONU.md](PROJE_DOKUMANTASYONU.md) içindedir.
+Güncel durum (31 Aralık 2026): 94 etkin kaynak. VPS'ten erişilemeyen 12 kaynak kapatıldı; ayrıntısı PROJE_DOKUMANTASYONU.md içindedir. Ayrıntılı kapsam ve kalan işler [PROJE_DOKUMANTASYONU.md](PROJE_DOKUMANTASYONU.md) içindedir.
 
 Bu belge güncellemenin GitHub'dan `git pull` ile alınmasını anlatır. Yollar `jobhunter.service` dosyasındaki değerlere göre yazıldı (`/home/youruser/isapp`, sanal ortam `venv/`). Sunucunda farklıysa komutlarda kendi yolunu kullan.
 
@@ -88,7 +88,7 @@ venv/bin/python tools/audit_programs.py
 venv/bin/python tools/audit_job_links.py
 ```
 
-Beklenen: 114 test başarılı; denetimde 95 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak kaynak üst üste 3 taramada okunamazsa Telegram uyarısı gelir (`SOURCE_ALERT_AFTER`), düzelince de haber verilir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
+Beklenen: 120 test başarılı; denetimde 94 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak kaynak üst üste 3 taramada okunamazsa Telegram uyarısı gelir (`SOURCE_ALERT_AFTER`; 429 ve bağlantı hatalarında 24 saat beklenir), düzelince de haber verilir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
 
 Denetimler rapor dosyalarını yeniden yazar. Bir sonraki `git pull` öncesinde 3. adımdaki `git restore` komutunu çalıştır.
 
@@ -102,7 +102,7 @@ tail -f bot.log
 
 Telegram'da `/durum` ile kontrol et. Veritabanına yeni sütunlar ilk açılışta kendiliğinden eklenir; eski kayıtlar korunur.
 
-⚪ ve 🟠 etiketli ilanlar hemen değil, 19:00 özetinde gelir. Başvurdum / Geç düğmeleri yalnız bu güncellemeden sonra gelen mesajlarda vardır.
+Deneyim şartı belirsiz ilanlar hemen değil, 19:00 özetinde gelir. Başvurdum / Geç düğmeleri yalnız bu güncellemeden sonra gelen mesajlarda vardır.
 
 İlk taramada ne beklenir: mevcut veritabanıyla devam ettiğin için eski ilanlar tekrar bildirilmez. Bu güncellemeyle eklenen kaynaklarda o an açık olan ve profile uyan ilanlar veritabanında bulunmadığı için bir kez bildirilir; bunlar o an yayınlanmış olmak zorunda değildir. Yeni eklenen iki ASELSAN program monitörünün ilk okuması sessiz başlangıç kaydıdır, bildirim üretmez.
 

@@ -59,14 +59,14 @@ async def cmd_tara(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     window = _get_window()
     window_notes = {
-        "night": "\n⚠️ <i>Gece saati (00:00–07:59) aktif, ama /tara komutu yine de çalışıyor.</i>",
-        "day":   f"\n☀️ <i>Mesai saati — normal tarama aralığı {INTERVAL_DAY} dk.</i>",
-        "eve":   f"\n🌆 <i>Akşam saati — normal tarama aralığı {INTERVAL_EVE} dk.</i>",
+        "night": "\n<i>Gece saati (00:00–07:59) aktif, ama /tara komutu yine de çalışıyor.</i>",
+        "day":   f"\n<i>Mesai saati — normal tarama aralığı {INTERVAL_DAY} dk.</i>",
+        "eve":   f"\n<i>Akşam saati — normal tarama aralığı {INTERVAL_EVE} dk.</i>",
     }
     note = window_notes.get(window, "")
 
     await update.message.reply_text(
-        f"🔍 <b>Anlık tarama başlatılıyor...</b>\n"
+        f"<b>Anlık tarama başlatılıyor...</b>\n"
         f"Kaynaklar taranıyor, yeni ilanlar bildirilecek.{note}",
         parse_mode="HTML",
     )
@@ -83,18 +83,18 @@ async def cmd_tara(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             source_text = "\n".join(lines) if lines else "  • Sonuç yok"
 
             summary = (
-                f"✅ <b>Tarama tamamlandı!</b>\n\n"
-                f"📬 <b>Toplam yeni ilan:</b> {total_new}\n\n"
+                f"<b>Tarama tamamlandı!</b>\n\n"
+                f"<b>Toplam yeni ilan:</b> {total_new}\n\n"
                 f"<b>Kaynağa göre:</b>\n{source_text}"
             )
             waiting = len(database.pending_digest())
             if waiting:
-                summary += f"\n\n🗞 {waiting} ilan günlük özeti bekliyor (saat {config.DIGEST_HOUR:02d}:00)."
+                summary += f"\n\n{waiting} ilan günlük özeti bekliyor (saat {config.DIGEST_HOUR:02d}:00)."
             notifier._send_message(summary)
         except Exception as e:
             logger.error("/tara komutu hata: %s", e, exc_info=True)
             notifier._send_message(
-                f"❌ <b>Tarama sırasında hata oluştu:</b>\n<code>{e}</code>"
+                f"<b>Tarama sırasında hata oluştu:</b>\n<code>{e}</code>"
             )
 
     thread = threading.Thread(target=_run, daemon=True)
@@ -124,7 +124,7 @@ async def cmd_basvurular(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 def _build_applications_text(jobs: list[dict], recent: list[dict]) -> str:
     if not jobs:
-        return "📋 Henüz işaretlenmiş başvuru yok. Başvurduğun ilanın altındaki <b>✅ Başvurdum</b> düğmesine bas."
+        return "Henüz işaretlenmiş başvuru yok. Başvurduğun ilanın altındaki <b>Başvurdum</b> düğmesine bas."
 
     def summary(rows):
         replies = sum(j["replied"] for j in rows)
@@ -142,7 +142,7 @@ def _build_applications_text(jobs: list[dict], recent: list[dict]) -> str:
         for n, j in enumerate(recent, 1)
     )
     return (
-        f"📋 <b>BAŞVURULARIM</b>\n{summary(jobs)}\n\n"
+        f"<b>BAŞVURULARIM</b>\n{summary(jobs)}\n\n"
         f"<b>İlan türüne göre:</b>\n{kinds}\n\n"
         f"<b>Son başvurular:</b>\n{lines}\n\n"
         "<i>Dönüşü işaretlemek için numarasına bas.</i>"
@@ -164,7 +164,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     elif action == "open":
         reply = "İlan açılıyor"
     else:
-        reply = notifier.STATUS_TEXT.get(job["status"], "↩️ İşaret kaldırıldı")
+        reply = notifier.STATUS_TEXT.get(job["status"], "İşaret kaldırıldı")
     try:
         await query.answer(reply)
     except TelegramError as exc:  # Bot kapaliyken basilan dugmenin yanit suresi dolmus olabilir.
@@ -193,7 +193,7 @@ def _build_status_text(stats: dict) -> str:
     by_source = stats.get("by_source", {})
     last_found = stats.get("last_found_at", "Henüz yok")
     broken = database.broken_sources(config.SOURCE_ALERT_AFTER)
-    broken_text = f"🚨 <b>Okunamayan kaynak ({len(broken)}):</b> {escape(', '.join(broken[:30]))}\n" if broken else "✅ Okunamayan kaynak yok\n"
+    broken_text = f"<b>Okunamayan kaynak ({len(broken)}):</b> {escape(', '.join(broken[:30]))}\n" if broken else "Okunamayan kaynak yok\n"
 
     source_lines = "\n".join(
         f"  • {k.capitalize()}: {v} ilan" for k, v in by_source.items()
@@ -201,33 +201,33 @@ def _build_status_text(stats: dict) -> str:
 
     window = _get_window()
     window_status = {
-        "day":   f"☀️ <b>Mod:</b> Aktif mesai — her {INTERVAL_DAY} dakika",
-        "eve":   f"🌆 <b>Mod:</b> Akşam saati — her {INTERVAL_EVE} dakika",
-        "night": "🌙 <b>Mod:</b> Gece sessiz saati (00:00–07:59) — tarama yok",
+        "day":   f"<b>Mod:</b> Aktif mesai — her {INTERVAL_DAY} dakika",
+        "eve":   f"<b>Mod:</b> Akşam saati — her {INTERVAL_EVE} dakika",
+        "night": "<b>Mod:</b> Gece sessiz saati (00:00–07:59) — tarama yok",
     }.get(window, "")
 
     return (
-        "🤖 <b>Job Hunter Bot — Aktif ✅</b>\n"
+        "<b>Job Hunter Bot — Aktif</b>\n"
         "\n"
         f"{window_status}\n"
-        f"🏢 Şirket/program: 24 saat, her {config.COMPANY_INTERVAL_MINUTES} dk\n"
+        f"Şirket/program: 24 saat, her {config.COMPANY_INTERVAL_MINUTES} dk\n"
         f"Radar: {len(radar)} şirket, etkin kaynağa eşleşen: {enabled_count}, adresi eksik: {missing}\n"
         f"{broken_text}"
         "\n"
-        f"📊 <b>Toplam takip edilen ilan:</b> {total}\n"
+        f"<b>Toplam takip edilen ilan:</b> {total}\n"
         "\n"
         "<b>Kaynağa göre dağılım:</b>\n"
         f"{source_lines}\n"
         "\n"
-        f"🕐 <b>Son bulunan ilan:</b> {last_found}\n"
+        f"<b>Son bulunan ilan:</b> {last_found}\n"
         "\n"
         "<b>Tarama programı:</b>\n"
-        f"  ☀️ 08:00–18:59 → her {INTERVAL_DAY} dk\n"
-        f"  🌆 19:00–23:59 → her {INTERVAL_EVE} dk\n"
-        "  🌙 00:00–07:59 → LinkedIn/Indeed taraması yok\n"
-        f"  🗞 {config.DIGEST_HOUR:02d}:00 → günlük özet ve hatırlatmalar\n"
+        f"  08:00–18:59 → her {INTERVAL_DAY} dk\n"
+        f"  19:00–23:59 → her {INTERVAL_EVE} dk\n"
+        "  00:00–07:59 → LinkedIn/Indeed taraması yok\n"
+        f"  {config.DIGEST_HOUR:02d}:00 → günlük özet ve hatırlatmalar\n"
         "\n"
-        "📌 <b>Komutlar:</b>\n"
+        "<b>Komutlar:</b>\n"
         "  /tara — Anlık tarama başlat\n"
         "  /basvurular — Başvurularım ve dönüşler\n"
         "  /durum — Bu mesajı göster"

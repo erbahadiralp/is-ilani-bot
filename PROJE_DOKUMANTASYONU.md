@@ -21,7 +21,7 @@ Ana radar `turkiye_yeni_mezun_sirket_takip_listesi.md` dosyasıdır. Kullanıcı
 | Ölçü | Değer | Önceki kayıt |
 |---|---:|---:|
 | Radar şirket adı | 301 | 301 |
-| Etkin resmi ilan kaynağı | 95 | 96 |
+| Etkin resmi ilan kaynağı | 94 | 95 |
 | Son kayıtlı kontrolü başarılı etkin kaynak | 95 | 96 |
 | Etkin kaynağa eşleşen radar adı | 107 | 108 |
 | Adresi kayıtlı, entegrasyonu tamamlanmamış radar adı | 36 | 33 |
@@ -113,6 +113,8 @@ Saat dilimi **Europe/Istanbul**. Tablo `scheduler.py` tetikleyicilerini gösteri
 
 Akşam planı kesintisiz 45 dakika değildir: cron dakika 0,45 kullanır. Eski yorumlardaki gece hiç tarama yok ifadesi şirket/programlar için geçersizdir. DB fonksiyonunun varsayılanı 30 gün olsa da scheduler 3650 gün geçirir. Bekleyen bildirimler temizlenmez.
 
+Workday (14 kaynak), HSBC ve Microsoft botu sık sık 429 ile geri çevirir. Workday'in 429 yanıtı Cloudflare robot doğrulamasıdır (`Cf-Mitigated: challenge`); ilk istekte bile gelebilir ve aşılmaya çalışılmaz. Bunlar her turda birkaçı olmak üzere tek sırada, istekler arasında 1,5 saniye bekleyerek okunur; her birine `SLOW_SOURCE_MINUTES` (varsayılan 120, en az 60) dakikada bir gidilir. 429 gelirse o taramada aynı altyapıya başka istek atılmaz, takılan kaynak kendi sırasını bekler; site `Retry-After` ile süre verdiyse altyapının tamamı o kadar (en çok altı saat) bekler. Diğer kaynaklarda 429 yalnız o kaynağı en az bir saat durdurur. Zamanlar `bot_state` içindeki `source_waits` kaydındadır; yeniden başlatma veya `/tara` sırayı bozmaz. Workday ilan metinleri 24 saat bellekte tutulur.
+
 `COMPANY_INTERVAL_MINUTES` varsayılan 15, alt sınır 5 dakikadır. Ağ, tarama ve gönderim süresi gecikmeye eklenir. E-posta yöntemi ayrıca İş Habercisi teslim sıklığına bağlıdır.
 
 ## 7. Uygunluk filtresi
@@ -123,19 +125,19 @@ Merkez karar `watchlist.assess(title, description)` fonksiyonudur; uygun ilanın
 
 | Etiket | Anlamı |
 |---|---|
-| 🟢 Yeni mezun / junior | Başlıkta veya metinde açık erken kariyer kanıtı var |
-| 🟡 1 yıl deneyim istiyor | Zorunlu alt sınır 1 yıl; "1-3 yıl" gibi aralıklar da buraya girer |
-| ⚪ Deneyim şartı yazmıyor | Zorunlu bölümde yıl veya deneyim ifadesi bulunamadı; kolay ilan olduğu anlamına gelmez |
-| 🟠 Yıl yazmıyor ama deneyim bekliyor | Yıl yok, ancak bir teknolojide deneyim zorunlu |
-| 🎓 Staj | Teknik staj; öğrencilik ifadesi bulunamadı |
-| 🎓 Staj: mezunlar da başvurabilir | Metin mezunları veya yeni mezunları da kabul ediyor |
-| 🎓 Staj / öğrenci programı | Metinde yalnız öğrencilik ifadesi var |
+| Yeni mezun / junior | Başlıkta veya metinde açık erken kariyer kanıtı var |
+| 1 yıl deneyim istiyor | Zorunlu alt sınır 1 yıl; "1-3 yıl" gibi aralıklar da buraya girer |
+| Deneyim şartı yazmıyor | Zorunlu bölümde yıl veya deneyim ifadesi bulunamadı; kolay ilan olduğu anlamına gelmez |
+| Yıl yazmıyor ama deneyim bekliyor | Yıl yok, ancak bir teknolojide deneyim zorunlu |
+| Staj | Teknik staj; öğrencilik ifadesi bulunamadı |
+| Staj: mezunlar da başvurabilir | Metin mezunları veya yeni mezunları da kabul ediyor |
+| Staj / öğrenci programı | Metinde yalnız öğrencilik ifadesi var |
 
 **Baykar stajları:** Her staj dönemi Baykar'ın panosunda ayrı bir ilan türüdür ve numarası değişir (2027 Yaz: 305). Okuyucu türleri sitenin kendi listesinden (`types_url`) alır; yeni dönem yayımlanınca ayar değişikliği gerekmez. Tür listesi okunamazsa kaynak hata verir.
 
 | Örnek | Yaklaşım |
 |---|---|
-| Junior Java Developer | 🟢 |
+| Junior Java Developer | Yeni mezun / junior |
 | Software Engineer + en az 2 yıl | Deneyim nedeniyle eleme |
 | Software Engineer + şart metni okunamadı | Belirsizlik nedeniyle eleme |
 | Business Development Intern, Legal Intern | Teknik alan yok, eleme |
@@ -208,13 +210,13 @@ Seçili içerik ve başvuru linkleri normalize edilip SHA-256 özeti alınır. M
 
 İlk başarılı okuma sessiz başlangıç kaydıdır. Sonraki farklı özet, DB içinde durum ve bildirim olayıyla atomik kaydedilir. Hatalı okuma eski sağlıklı durumu silmez. A → B → A geçişi tekrar olay üretebilir.
 
-Mesaj **PROGRAM SAYFASI DEĞİŞTİ** der; kesin başvuru açılışı demek değildir. Kapanış, tarih veya koşul değişikliği de olabilir. İlk kurulumda zaten açık program yalnız bu monitörden açılış bildirimi üretmez. Bimser/Figopara'nın mevcut açık boş durumları doğrulanmıştır.
+Mesajın başlığı "program sayfası değişti" der; kesin başvuru açılışı demek değildir. Kapanış, tarih veya koşul değişikliği de olabilir. İlk kurulumda zaten açık program yalnız bu monitörden açılış bildirimi üretmez. Bimser/Figopara'nın mevcut açık boş durumları doğrulanmıştır.
 
 ## 11. Kariyer.net
 
 `scrapers/kariyer.py`, sitenin arama motorları için yayımladığı açık ilan listesini (`robots.txt` → `sitemapxml` → `/sitemaps/7`, yaklaşık 21 bin adres) günde dört kez tek istekle okur (`KARIYER_LIST_HOURS`, en az 3, 0 kapatır). Son okuma zamanı veritabanında tutulur; yeniden başlatma, `/tara` veya hata fazladan istek doğurmaz.
 
-İlan sayfaları açılmaz: site hızlı okumada 403 ve robot doğrulaması verir, bu koruma aşılmaya çalışılmaz. Başlık ilan adresinden çıkarılır; adresin başındaki şirket adı "A.Ş.", "Ltd. Şti." gibi eklerden ayrılır ki adında "yazılım" geçen şirketin satış ilanı eşleşmesin. Şartlar bilinmediği için yalnız başlığında junior, yeni mezun, uzman yardımcısı, staj ya da bilinen bir program adı geçen teknoloji ilanları gönderilir ve mesajda "Şartları okunmadı" yazar. Başlığında bunlar geçmeyen uygun ilanlar bu kaynaktan yakalanmaz. Listede binden az ilan görünürse kaynak hatalı sayılır.
+İlan sayfaları açılmaz: site hızlı okumada 403 ve robot doğrulaması verir, bu koruma aşılmaya çalışılmaz. Başlık ilan adresinden çıkarılır ve adreste bulunmayan Türkçe harfler `turkish_words.py` içindeki sözcük listesiyle tamamlanır; adresin başındaki şirket adı "A.Ş.", "Ltd. Şti." gibi eklerden ayrılır ki adında "yazılım" geçen şirketin satış ilanı eşleşmesin. Şartlar bilinmediği için yalnız başlığında junior, yeni mezun, uzman yardımcısı, staj ya da bilinen bir program adı geçen teknoloji ilanları gönderilir ve mesajda "Şartları okunmadı" yazar. Başlığında bunlar geçmeyen uygun ilanlar bu kaynaktan yakalanmaz. Listede binden az ilan görünürse kaynak hatalı sayılır.
 
 Alternatif `KariyerMailScraper`, kullanıcının İş Habercisi e-postalarını ayrı IMAP klasöründen salt okunur okur. `BODY.PEEK[]` kullanır; mesaj silmez veya okunmuş işaretlemez. Son 100 mesajdaki doğrudan HTTPS kariyer.net/is-ilani/ linkleri alınır ve başlık filtresi uygulanır. Kariyer.net'e ilan tarama isteği gönderilmez. Okuyucu `scheduler.py` içindeki şirket döngüsüne zaten bağlıdır ve `KARIYER_IMAP_HOST` boşken sessizce boş liste döner.
 
@@ -234,7 +236,7 @@ Hız İş Habercisi teslim sıklığına bağlıdır; bot e-posta gelmeden ilan�
 
 Yeni ilan `notified=0` ve JSON payload ile SQLite'a yazılır. Telegram başarısından sonra bildirilmiş yapılır; hatada kuyrukta kalır. Teslim döngüsü ilk başarısız mesajda durur, sonraki mesajlar gecikebilir.
 
-⚪ ve 🟠 etiketli ilanlar `digest=1` ile yazılır ve anlık teslime girmez; `run_daily_summary` onları günde bir, onarlı mesajlarla gönderir. Süresi iki gün içinde dolan ilan bu ayrımın dışındadır ve hemen gider (`watchlist.waits_for_digest`). Aynı görev önce son başvurusuna 3 gün kalan işaretlenmemiş ilanları (yalnız öğrencilere açık stajlar hariç), sonra 14 gündür dönüş gelmeyen başvuruları birer kez hatırlatır. Gönderilen her mesajın ilanları hemen işaretlendiği için yarım kalan özet baştan tekrarlanmaz.
+"Deneyim şartı yazmıyor" ve "Yıl yazmıyor ama deneyim bekliyor" etiketli ilanlar `digest=1` ile yazılır ve anlık teslime girmez; `run_daily_summary` onları günde bir, onarlı mesajlarla gönderir. Süresi iki gün içinde dolan ilan bu ayrımın dışındadır ve hemen gider (`watchlist.waits_for_digest`). Aynı görev önce son başvurusuna 3 gün kalan işaretlenmemiş ilanları (yalnız öğrencilere açık stajlar hariç), sonra 14 gündür dönüş gelmeyen başvuruları birer kez hatırlatır. Gönderilen her mesajın ilanları hemen işaretlendiği için yarım kalan özet baştan tekrarlanmaz.
 
 Başvuru durumu `jobs` tablosundadır: `status` (applied, reply, rejected, skipped), `applied_at`, `replied`. Düğmeler `database.STATUS_CHANGES` tablosundaki geçişleri yapar; ilanın güncel durumuna uymayan eski bir düğme kaydı değiştirmez. Düğmeler ve `/basvurular` yalnız `TELEGRAM_CHAT_ID` sohbetinde çalışır. Durumu işaretlenmiş kayıtlar DB temizliğinde silinmez.
 
@@ -242,7 +244,7 @@ Son başvuru tarihi yalnız kaynağın tarih verdiği ilanlarda bulunur (`applic
 
 Gönderici bir çağrıda üç deneme yapar; 429'da Telegram bekleme süresini kullanır. İlanlar arasında 1,5 saniye bekler. Tarayıcının tamamı çökerse gönderilen alarm süreç belleğinde altı saatle sınırlandırılır; yeniden başlatma belleği sıfırlar.
 
-Tek tek şirket ve program kaynaklarının durumu SQLite `source_health` tablosunda tutulur. Kaynak üst üste `SOURCE_ALERT_AFTER` (varsayılan 3) taramada okunamazsa bir kez toplu alarm, düzelince bir kez düzelme mesajı gider; yeniden başlatma alarmı tekrarlatmaz. Telegram gönderimi başarısızsa sonraki taramada yinelenir. `/durum` o an okunamayan kaynakları listeler.
+Tek tek şirket ve program kaynaklarının durumu SQLite `source_health` tablosunda tutulur. Kaynak üst üste `SOURCE_ALERT_AFTER` (varsayılan 3) taramada okunamazsa bir kez toplu alarm, düzelince bir kez düzelme mesajı gider; yeniden başlatma alarmı tekrarlatmaz. 429, zaman aşımı, bağlantı ve 5xx hataları geçici sayılır: şirket ve program kaynaklarında bunlar için alarm ancak kaynak 24 saat hiç okunamazsa gider. Sırası gelmeyen kaynak ne başarılı ne hatalı sayılır. Mesajdaki açıklama `source_errors.py` içindedir, hatanın aslı loga yazılır. Telegram gönderimi başarısızsa sonraki taramada yinelenir. `/durum` o an okunamayan kaynakları listeler.
 
 DB migration eski kayıtları bildirilmiş kabul ederek geçmişin yeniden gönderilmesini önler. Bekleyenler temizlenmez. Telegram kabulünden sonra yerel işaretlemeden önce süreç çökerse nadiren tekrar bildirim olabilir; kesin tek-sefer garantisi yoktur. Durum ekranındaki son kayıt zamanı bütün kaynakların son başarılı taraması değildir.
 
@@ -317,7 +319,6 @@ Otomatik testler filtre, DB migration, kuyruk, program değişimi, şema, sayfal
 | Aksigorta, HDI Sigorta, Mapfre Sigorta | hrpeak_browser | HRPeak panoları; doğrulanmış boş durum |
 | Çimsa | generic | Resmi Çimsa Kariyerim ilan kartları; 9 ilan |
 | Farplas | generic | Resmi açık pozisyon tablosu; 5 ilan, işveren sütunu doğrulanır |
-| Oyak Renault | workday | Renault Group Workday panosu; ülke facet'i uygulanır |
 | BP Türkiye | workday | BP Workday panosu; Türkiye facet'iyle 5 ilan |
 | Strategy& | workday | PwC Workday panosu; deneyimli kariyer sitesi |
 | Continental Türkiye | smartrecruiters | Continental AG panosu; country=tr filtresi |

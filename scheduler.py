@@ -2,9 +2,9 @@
 scheduler.py — APScheduler görev yöneticisi
 
 Zaman dilimine göre akıllı tarama aralığı:
-  ☀️  08:00 – 18:59  →  Her 15 dakikada bir  (aktif mesai)
-  🌆  19:00 – 23:59  →  Her 45 dakikada bir  (akşam saatleri)
-  🌙  00:00 – 07:59  →  Tarama yok           (gece sessiz saati)
+  08:00 – 18:59  →  Her 15 dakikada bir  (aktif mesai)
+  19:00 – 23:59  →  Her 45 dakikada bir  (akşam saatleri)
+  00:00 – 07:59  →  Tarama yok           (gece sessiz saati)
 
 /tara komutu her zaman çalışır — zaman dilimini atlar.
 """
@@ -91,13 +91,13 @@ def _run_scraping_cycle(force: bool = False) -> dict:
     if not force and window == "night":
         now_str = datetime.now(TZ).strftime("%H:%M")
         logger.info(
-            "🌙 Gece sessiz saati (%s). Tarama 08:00'e ertelendi.", now_str
+            "Gece sessiz saati (%s). Tarama 08:00'e ertelendi.", now_str
         )
         return {"total_new": 0, "by_source": {}, "skipped": True, "window": "night"}
 
     window_label = {
-        "day": f"☀️ Mesai ({INTERVAL_DAY} dk aralık)",
-        "eve": f"🌆 Akşam ({INTERVAL_EVE} dk aralık)",
+        "day": f"Mesai ({INTERVAL_DAY} dk aralık)",
+        "eve": f"Akşam ({INTERVAL_EVE} dk aralık)",
     }.get(window, window)
 
     logger.info("=" * 55)
@@ -125,7 +125,7 @@ def _run_scraping_cycle(force: bool = False) -> dict:
             report_source_health(scraper)
         stats_per_source[source] = new_count
         total_new += new_count
-        logger.info("✓ %s: %d yeni ilan", source, new_count)
+        logger.info("%s: %d yeni ilan", source, new_count)
 
     logger.info("=" * 55)
     logger.info("Döngü tamamlandı. Toplam yeni ilan: %d", total_new)
@@ -165,12 +165,12 @@ def run_daily_summary(now=None):
     with _delivery_lock:
         sections = (
             # Hatirlatmalar once okunur; ozette ilk kez bildirilecek ilan ayni gun bir de hatirlatilmaz.
-            ("reminded", database.closing_jobs(today, config.DEADLINE_REMINDER_DAYS), "⏳ <b>SON BAŞVURU YAKLAŞIYOR</b>",
+            ("reminded", database.closing_jobs(today, config.DEADLINE_REMINDER_DAYS), "<b>SON BAŞVURU YAKLAŞIYOR</b>",
              "İşaretlemek için numarasına bas: Başvurdum veya Geç."),
             ("followed_up", database.silent_applications(config.APPLICATION_REMINDER_DAYS),
-             f"⏰ <b>{config.APPLICATION_REMINDER_DAYS} GÜNDÜR DÖNÜŞ GELMEYEN BAŞVURULAR</b>",
+             f"<b>{config.APPLICATION_REMINDER_DAYS} GÜNDÜR DÖNÜŞ GELMEYEN BAŞVURULAR</b>",
              "Dönüş geldiyse ya da olumsuz sonuçlandıysa numarasına basıp işaretle."),
-            ("notified", database.pending_digest(), "🗞 <b>GÜNLÜK ÖZET</b>",
+            ("notified", database.pending_digest(), "<b>GÜNLÜK ÖZET</b>",
              "İşaretlemek için numarasına bas: Başvurdum veya Geç."),
         )
         for column, jobs, heading, footer in sections:
@@ -285,9 +285,9 @@ def create_scheduler() -> BackgroundScheduler:
 
     logger.info(
         "Scheduler hazır:\n"
-        "  ☀️  08:00–18:59 → her %d dakika\n"
-        "  🌆  19:00–23:59 → her %d dakika\n"
-        "  🌙  00:00–07:59 → tarama yok",
+        "  08:00–18:59 → her %d dakika\n"
+        "  19:00–23:59 → her %d dakika\n"
+        "  00:00–07:59 → tarama yok",
         INTERVAL_DAY,
         INTERVAL_EVE,
     )

@@ -108,7 +108,7 @@ class ApplicationTests(unittest.TestCase):
         job_id = self.add("a", deadline="2099-01-15")
         self.scheduler("deliver_pending")()
         self.assertEqual(len(self.sent), 1)
-        self.assertIn("Son başvuru:</b> 15.01.2099", self.sent[0]["text"])
+        self.assertIn("Son başvuru: <b>15.01.2099</b>", self.sent[0]["text"])
         self.assertEqual(self.actions(self.sent[0]["reply_markup"]), ["applied", "skipped"])
         for action in self.db.STATUS_CHANGES:  # Telegram siniri 64 bayt.
             self.assertLessEqual(len(f"{action}:{job_id}".encode()), 64)
@@ -175,7 +175,7 @@ class ApplicationTests(unittest.TestCase):
         self.summary(days=1)
         self.assertEqual(len(self.sent), 5)
         self.press("open:" + ids[0])
-        for part in ("KAYITLI İLAN", "Test &amp; Co", "📍 <b>Konum:</b> İstanbul", "https://example.com/d0?a=1&amp;b=2"):
+        for part in ("Kayıtlı ilan", "Test &amp; Co · İstanbul", "https://example.com/d0?a=1&amp;b=2"):
             self.assertIn(part, self.sent[-1]["text"])
         self.assertEqual(self.actions(self.sent[-1]["reply_markup"]), ["applied", "skipped"])
 
@@ -304,9 +304,9 @@ class ApplicationTests(unittest.TestCase):
             "oksid-bilisim-teknoloji-sanayi-ve-ticaret-anonim-s-musteri-deneyimi-uzman-yardimcisi-3",
             "gelecek-varlik-yonetimi-a-s-yazilim-gelistirme-cozum-lideri-4", "omuz-java-developer-5"])
         self.assertEqual([(j["title"], j["company"]) for j in jobs], [
-            ("Junior Back End Gelistirici", "Samet Kalip Ve Madeni Esya San Ve Tic A S"),
-            ("Veri Yonetisimi Stajyeri", "Enpara Bank Anonim Sirketi"),
-            ("English Home It Uygulama Destek Ve Iyilestirme Uzman Yardimcisi", "Başlığın başında yazıyor")])
+            ("Junior Back End Geliştirici", "Samet Kalıp ve Madeni Eşya"),
+            ("Veri Yönetişimi Stajyeri", "Enpara Bank"),
+            ("English Home IT Uygulama Destek ve İyileştirme Uzman Yardımcısı", "")])
         self.assertEqual(scraper.source_results, [{"name": "Kariyer.net", "status": "ok"}])
         self.assertEqual(request.call_count, 1)  # Ilan sayfalari acilmaz.
         self.assertTrue(self.db.save_job(jobs[0]))
@@ -314,6 +314,21 @@ class ApplicationTests(unittest.TestCase):
         self.assertFalse(self.db.save_job(renamed))  # Adresi degisen ayni ilan tekrar bildirilmez.
         self.scheduler("deliver_pending")()
         self.assertIn("Şartları okunmadı", self.sent[0]["text"])
+        self.assertIn("</b>\n" + jobs[0]["company"] + "\n", self.sent[0]["text"])  # Bilinmeyen alan mesajda yer kaplamaz.
+        self.assertNotIn("Kariyer.net", self.sent[0]["text"].split("<a href")[0])
+
+    def test_messages_have_no_emoji_even_for_old_records(self):
+        old = {"title": "🚀 Junior Dev", "company": "A", "location": "İzmir", "source": "company", "url": "https://example.com/🚀",
+               "experience": "🎓 Staj / öğrenci programı: öğrencilere yönelik", "note": "ℹ️ Başvuru açılmadı", "application_deadline": "2099-01-15"}
+        self.assertTrue(self.db.save_job(old))
+        self.assertEqual(self.db.pending_alerts()[0][1]["experience"], STUDENT)
+        self.scheduler("deliver_pending")()
+        sent = self.sent[0]
+        self.assertIn("<b>Junior Dev</b>\nA · İzmir\n", sent["text"])
+        self.assertIn("https://example.com/🚀", sent["text"])
+        self.assertIsNone(watchlist.EMOJI.search(sent["text"].replace("com/🚀", "") + str(sent["reply_markup"])))
+        for name in ("notifier.py", "bot.py", "scheduler.py"):
+            self.assertIsNone(watchlist.EMOJI.search((ROOT / name).read_text(encoding="utf-8")), name)
 
     def test_kariyer_list_is_read_rarely_even_after_failure(self):
         self.assertEqual(self.kariyer([])[1].source_results, [{"name": "Kariyer.net", "status": "ok"}])

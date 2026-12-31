@@ -26,6 +26,23 @@ def parse_page(html, source_url, tenant):
     return rows, total
 
 
+def open_results(page, names):
+    """Aramayi baslatir. Acik ilan yoksa portal dugmeyi kapali tutup bunu yazar; o zaman False doner."""
+    button = page.get_by_role("button", name=re.compile("^(?:" + "|".join(map(re.escape, names)) + ")$")).first
+    try:
+        button.wait_for(timeout=20000)
+    except Exception as exc:
+        raise ValueError("SuccessFactors search button not found: " + ", ".join(names)) from exc
+    for _ in range(20):  # Dugme, sayfa ilanlari sayana kadar kapali kalabilir.
+        if button.is_enabled():
+            button.click()
+            return True
+        page.wait_for_timeout(500)
+    if re.search(r"eşleşen iş yok|No jobs matched", page.inner_text("body")):
+        return False
+    raise ValueError("SuccessFactors search button stays disabled")
+
+
 def read_jobs(company):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as runtime:
@@ -35,14 +52,8 @@ def read_jobs(company):
             page.set_default_timeout(45000)
             page.goto(company["url"], wait_until="domcontentloaded")
             # Ayni klasik portal kiraciya gore Turkce veya Ingilizce arama dugmesi gosterir.
-            names = company.get("search_button_names", ["İş Ara", "Search Jobs", "Ara", "Search"])
-            for index, name in enumerate(names):
-                try:
-                    page.get_by_role("button", name=name, exact=True).click(timeout=8000)
-                    break
-                except Exception:
-                    if index == len(names) - 1:
-                        raise ValueError("SuccessFactors search button not found: " + ", ".join(names))
+            if not open_results(page, company.get("search_button_names", ["İş Ara", "Search Jobs", "Ara", "Search"])):
+                return []
             jobs, seen = [], set()
             for _ in range(company.get("max_pages", 30)):
                 page.wait_for_function(r"""() => [...document.querySelectorAll('[role="heading"][aria-level="2"],h2')].some(h => /\d+\s*(jobs?|iş)/i.test(h.innerText))""")

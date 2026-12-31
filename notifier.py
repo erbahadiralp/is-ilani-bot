@@ -1,7 +1,7 @@
 """
 notifier.py — Telegram bildirim gönderici
-- Yeni ilan bildirimleri (🚀 formatı)
-- Hata alarmları (🚨 formatı)
+- Yeni ilan bildirimleri
+- Hata alarmları
 - Rate limit koruması (mesajlar arası bekleme)
 
 NOT: APScheduler thread'leri ve python-telegram-bot v20 event loop'u çakışmasını
@@ -17,7 +17,8 @@ from datetime import datetime
 import requests
 
 import config
-from watchlist import deadline_day
+from source_errors import explain
+from watchlist import deadline_day, normalize
 
 logger = logging.getLogger("notifier")
 
@@ -79,13 +80,13 @@ def _send_message(text: str, parse_mode: str = "HTML", retry: int = 3, reply_mar
 
 
 # ─── Başvuru Düğmeleri ──────────────────────────────────────────────────────
-STATUS_TEXT = {"applied": "✅ Başvuruldu", "reply": "📞 Dönüş geldi", "rejected": "❌ Olumsuz", "skipped": "⏭ Geçildi"}
+STATUS_TEXT = {"applied": "Başvuruldu", "reply": "Dönüş geldi", "rejected": "Olumsuz", "skipped": "Geçildi"}
 _CHOICES = {
-    "": [("✅ Başvurdum", "applied"), ("⏭ Geç", "skipped")],
-    "applied": [("📞 Dönüş geldi", "reply"), ("❌ Olumsuz", "rejected"), ("↩️ Geri al", "undo_applied")],
-    "reply": [("❌ Olumsuz", "reply_rejected"), ("↩️ Geri al", "undo_reply")],
-    "rejected": [("↩️ Geri al", "undo_rejected")],
-    "skipped": [("↩️ Geri al", "undo_skipped")],
+    "": [("Başvurdum", "applied"), ("Geç", "skipped")],
+    "applied": [("Dönüş geldi", "reply"), ("Olumsuz", "rejected"), ("Geri al", "undo_applied")],
+    "reply": [("Olumsuz", "reply_rejected"), ("Geri al", "undo_reply")],
+    "rejected": [("Geri al", "undo_rejected")],
+    "skipped": [("Geri al", "undo_skipped")],
 }
 
 
@@ -115,18 +116,24 @@ def _short(value, limit: int) -> str:
     return escape(text if len(text) <= limit else text[:limit - 1] + "…", quote=True)
 
 
+def _known(value) -> str:
+    """Kaynağın bildirmediği alan yerine konmuş sözler mesajda yer kaplamaz."""
+    text = str(value or "").strip()
+    return "" if text in ("Belirtilmemiş", "Başlığın başında yazıyor", "İlanda yazıyor", "E-postadaki ilan") else text
+
+
 def send_job_list(heading: str, footer: str, jobs: list[dict]) -> bool:
     """En fazla 10 ilanı tek mesajda, numaralı düğmelerle gönderir."""
     lines = []
     for number, job in enumerate(jobs, 1):
         deadline = day_text(job.get("deadline"))
-        details = [_short(job.get("experience"), 60), "📍 " + _short(job.get("location") or "Belirtilmemiş", 40)]
+        details = [_short(job.get("experience"), 60), _short(_known(job.get("location")), 40)]
         if job.get("applied_at"):
             details.append("başvuru " + day_text(job["applied_at"]))
         elif deadline:
-            details.append(f"⏳ son başvuru {deadline}")
+            details.append(f"son başvuru {deadline}")
         details.append(f'<a href="{escape(job.get("url") or "#", quote=True)}">ilana git</a>')
-        lines.append(f"{number}. <b>{_short(job.get('title'), 90)}</b> — {_short(job.get('company'), 40)}\n"
+        lines.append(f"{number}. <b>{_short(job.get('title'), 90)}</b>" + (f" — {_short(job['company'], 40)}" if _known(job.get("company")) else "") + "\n"
                      + " · ".join(d for d in details if d))
     result = _send_message(f"{heading}\n\n" + "\n\n".join(lines) + f"\n\n<i>{footer}</i>", reply_markup=number_buttons(jobs))
     time.sleep(1.5)
@@ -146,37 +153,24 @@ def send_job_alert(job: dict, job_id: str = "", saved: dict | None = None) -> bo
     """
     deadline = day_text(job.get("application_deadline"))
     markup = job_buttons(job_id, *((saved["status"], saved["applied_at"]) if saved else ())) if job_id else None
-    job = {k: escape(str(v), quote=True) for k, v in job.items()}
-    source_emoji = {
-        "linkedin": "💼",
-        "kariyer":  "🇹🇷",
-        "indeed":   "🔍",
-        "company":  "🏢",
-    }
-    emoji = source_emoji.get(job.get("source", "").lower(), "📋")
-
-    source_display = {
-        "linkedin": "LinkedIn",
-        "kariyer":  "Kariyer.net",
-        "indeed":   "Indeed TR",
-        "company":  "Şirket Sayfası",
-    }.get(job.get("source", "").lower(), job.get("source", "Bilinmiyor"))
-
-    text = (
-        ("📌 <b>KAYITLI İLAN</b>\n" if saved else "📣 <b>PROGRAM SAYFASI DEĞİŞTİ</b>\n" if job.get("source") == "program" else "🚀 <b>YENİ İLAN BULDUM!</b>\n")
-        +
-        "\n"
-        f"{emoji} <b>Kaynak:</b> {source_display}\n"
-        f"🏢 <b>Firma:</b> {job.get('company', 'Belirtilmemiş')}\n"
-        f"👤 <b>Pozisyon:</b> {job.get('title', 'Belirtilmemiş')}\n"
-        f"📍 <b>Konum:</b> {job.get('location', 'Belirtilmemiş')}\n"
-        + (f"🧭 <b>Deneyim:</b> {job['experience']}\n" if job.get("experience") else "")
-        + (f"⏳ <b>Son başvuru:</b> {deadline}\n" if deadline else "") +
-        f"🎓 <b>Program:</b> {job.get('program', '') or '—'}\n"
-        f"{job.get('note', '')}\n"
-        "\n"
-        f'<a href="{job.get("url", "#")}">📎 İlana Git / Başvur</a>'
-    )
+    kind = str(job.get("source", "")).lower()
+    source = {"linkedin": "LinkedIn", "kariyer": "Kariyer.net", "indeed": "Indeed", "company": "şirket sayfası",
+              "program": "program sayfası"}.get(kind, kind)
+    place = ", ".join({normalize(part): part.strip() for part in reversed(_known(job.get("location")).split(","))}.values())
+    company = _known(job.get("company"))
+    where = " · ".join(filter(None, [_short(company, 80), _short(place, 80)]))
+    lines = [
+        "<i>Kayıtlı ilan</i>" if saved else "",
+        f"<b>{_short(job.get('title') or 'Başlıksız ilan', 200)}</b>",
+        where,
+        _short(job.get("experience"), 100),
+        f"Program: {_short(job['program'], 80)}" if job.get("program") and kind != "program" else "",
+        f"Son başvuru: <b>{deadline}</b>" if deadline else "",
+        f"<i>{_short(job['note'], 300)}</i>" if job.get("note") else "",
+    ]
+    # Kaynak adi baglantinin icinde durur; disarida yazilirsa Telegram "Kariyer.net"i ayri baglanti yapar.
+    text = ("\n".join(line for line in lines if line)
+            + f"\n\n<a href=\"{escape(str(job.get('url') or '#'), quote=True)}\">İlanı aç{f' ({escape(source)})' if source else ''}</a>")
 
     result = _send_message(text, reply_markup=markup)
     if result:
@@ -207,12 +201,12 @@ def send_error_alert(source: str, error: Exception) -> bool:
 
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     text = (
-        f"🚨 <b>HATA: {source} taraması çöktü!</b>\n"
+        f"<b>HATA: {source} taraması çöktü!</b>\n"
         "\n"
-        f"❌ <b>Hata:</b> <code>{type(error).__name__}: {str(error)[:300]}</code>\n"
-        f"🕐 <b>Zaman:</b> {now}\n"
+        f"<b>Hata:</b> <code>{type(error).__name__}: {str(error)[:300]}</code>\n"
+        f"<b>Zaman:</b> {now}\n"
         "\n"
-        f"<i>💡 Not: Bu kaynak için hata alarmları 6 saat boyunca susturuldu.</i>"
+        f"<i>Not: Bu kaynak için hata alarmları 6 saat boyunca susturuldu.</i>"
     )
     result = _send_message(text)
     if result:
@@ -225,15 +219,18 @@ def send_source_alert(broken: list[dict], recovered: list[str]) -> bool:
     limit = 15
     parts = []
     if broken:
-        lines = [f"  • <b>{escape(r['name'])}</b> — {escape(r['error'][:120])}" for r in broken[:limit]]
+        reasons = {}
+        for row in broken[:limit]:
+            reasons.setdefault(explain(row["error"])[0] if "okunamadı" not in row["error"] else row["error"][:120], []).append(row["name"])
+        lines = [f"• <b>{escape(', '.join(names))}</b>: {escape(reason)}" for reason, names in reasons.items()]
         if len(broken) > limit:
-            lines.append(f"  • … ve {len(broken) - limit} kaynak daha")
-        parts.append(f"🚨 <b>{len(broken)} KAYNAK OKUNAMIYOR</b>\n" + "\n".join(lines)
-                     + "\n<i>Bu kaynaklardan ilan gelmiyor veya eksik geliyor. Düzelince haber verilecek.</i>")
+            lines.append(f"• … ve {len(broken) - limit} kaynak daha")
+        parts.append(f"<b>{len(broken)} kaynak okunamıyor</b>\n" + "\n".join(lines)
+                     + "\n<i>Buralardan şimdilik ilan gelmiyor. Düzelince haber veririm.</i>")
     if recovered:
         names = [escape(n) for n in recovered[:limit]]
         more = f" ve {len(recovered) - limit} kaynak daha" if len(recovered) > limit else ""
-        parts.append("✅ <b>Düzelen kaynaklar:</b> " + ", ".join(names) + more)
+        parts.append("<b>Düzeldi:</b> " + ", ".join(names) + more)
     return _send_message("\n\n".join(parts)) if parts else True
 
 
@@ -251,17 +248,17 @@ def send_status_message(stats: dict, interval: int) -> bool:
     ) or "  • Henüz ilan bulunamadı"
 
     text = (
-        "🤖 <b>Job Hunter Bot — Aktif</b>\n"
+        "<b>Job Hunter Bot — Aktif</b>\n"
         "\n"
-        f"📊 <b>Toplam takip edilen ilan:</b> {total}\n"
+        f"<b>Toplam takip edilen ilan:</b> {total}\n"
         "\n"
         "<b>Kaynağa göre dağılım:</b>\n"
         f"{source_lines}\n"
         "\n"
-        f"🕐 <b>Son tarama sonucu:</b> {last_found}\n"
-        f"⏱ <b>Tarama aralığı:</b> Her {interval} dakika\n"
+        f"<b>Son tarama sonucu:</b> {last_found}\n"
+        f"<b>Tarama aralığı:</b> Her {interval} dakika\n"
         "\n"
-        "📌 <b>Komutlar:</b>\n"
+        "<b>Komutlar:</b>\n"
         "  /tara — Anlık tarama başlat\n"
         "  /basvurular — Başvurularım ve dönüşler\n"
         "  /durum — Bu mesajı göster"

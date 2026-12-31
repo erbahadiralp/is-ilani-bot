@@ -116,6 +116,8 @@ WHITELIST_KEYWORDS: list[str] = [
 
 # Sirket sayfalari ayri bir gorevle gece dahil izlenir.
 COMPANY_INTERVAL_MINUTES = max(5, int(os.getenv("COMPANY_INTERVAL_MINUTES", "15")))
+# Workday, HSBC ve Microsoft botu sik sik 429 ile geri cevirir; her biri bu kadar dakikada bir, sirayla okunur.
+SLOW_SOURCE_MINUTES = max(60, int(os.getenv("SLOW_SOURCE_MINUTES", "120")))
 # Bir kaynak ust uste bu kadar taramada okunamazsa Telegram alarmi gider.
 SOURCE_ALERT_AFTER = max(1, int(os.getenv("SOURCE_ALERT_AFTER", "3")))
 # Deneyim sarti yazmayan / deneyim bekleyen ilanlar bu saatte tek ozette gelir (Europe/Istanbul).

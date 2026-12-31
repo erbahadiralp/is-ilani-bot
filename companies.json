@@ -1107,6 +1107,9 @@
   },
   {
     "name": "Renault Türkiye",
+    "aliases": [
+      "Oyak Renault"
+    ],
     "type": "workday",
     "url": "https://alliancewd.wd3.myworkdayjobs.com/RENAULT-GROUP-CAREERS",
     "api_url": "https://alliancewd.wd3.myworkdayjobs.com/wday/cxs/alliancewd/RENAULT-GROUP-CAREERS",
@@ -1650,18 +1653,6 @@
     "evidence_url": "https://www.coskunoz.com.tr/",
     "verification_status": "api_verified",
     "verification_note": "Resmi Coskunoz Kariyer sitesindeki SuccessFactors CSB panosu; grup sitesi Coskunoz Holding ilanlarini da yayinlar. Canli denetimde 7 ilan okundu ve sayim listeyle eslesti.",
-    "checked_at": "2026-09-10"
-  },
-  {
-    "name": "Oyak Renault",
-    "type": "workday",
-    "url": "https://alliancewd.wd3.myworkdayjobs.com/renault-group-careers",
-    "api_url": "https://alliancewd.wd3.myworkdayjobs.com/wday/cxs/alliancewd/renault-group-careers",
-    "country_scope": "TR",
-    "enabled": true,
-    "evidence_url": "https://www.oyak-renault.com.tr/",
-    "verification_status": "api_verified",
-    "verification_note": "Resmi Renault Group Workday panosu. Canli denetimde ulke filtresi uygulandi; su an Turkiye ilani yok. Bozuk sayfa sifir sayilmaz, ulke facet'i okunamazsa hata uretilir.",
     "checked_at": "2026-09-10"
   },
   {

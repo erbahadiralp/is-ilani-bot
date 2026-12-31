@@ -10,6 +10,7 @@ import requests
 
 import config
 import database
+from turkish_words import readable
 from watchlist import LABELS, assess
 from .base import BaseScraper
 
@@ -17,11 +18,14 @@ LIST_URL = "https://www.kariyer.net/sitemaps/7"
 MIN_ADS = 1000  # Listede normalde yaklasik 20 bin ilan var; cok azi listenin degistigini gosterir.
 COMPANY_LENGTH = 50  # Adresteki sirket adi en fazla bu kadar harftir, uzunu yarida kesilir.
 LEGAL = re.compile(r"-(?:a-s|as|ltd(?:-sti)?|sti|limi[a-z]*(?:-s[a-z]*)?|anonim(?:-s[a-z]*)?)(?=-)")
+LEGAL_TAIL = re.compile(r"(?: (?:san|sanayi|tic|ticaret|ve|dis|ith|ihr|ithalat|ihracat|a s|as|ltd|limi[a-z]*|anonim|s|si[a-z]*|sti))+$")
 CUT_COMPANY = re.compile(r"-(?:san|sanayi|tic|ticaret|hizmetleri|danismanlik|dis|ith|ihr)(?:-[a-z]+)?-?$")
 
 
 def split_slug(slug):
     """'samet-kalip-a-s-junior-gelistirici' -> ('samet kalip a s', 'junior gelistirici'). Sirket ayrilamazsa bos kalir."""
+    if slug.startswith("gizli-firma-"):
+        return "gizli firma", slug[12:].replace("-", " ").strip()
     ends = [m.end() for m in LEGAL.finditer(slug) if m.start() < COMPANY_LENGTH]
     if ends:
         cut = ends[-1]
@@ -66,8 +70,8 @@ class KariyerScraper(BaseScraper):
             if not label:
                 self._rejected.add(slug)
             else:
-                jobs.append({"title": title.title(), "company": company.title() or "Başlığın başında yazıyor", "location": "İlanda yazıyor",
+                jobs.append({"title": readable(title), "company": readable(LEGAL_TAIL.sub("", company)), "location": "",
                              "source": self.SOURCE_NAME, "url": url, "dedup_key": "kariyer.net:" + ad_id, "experience": LABELS[label],
-                             "note": "⚠️ Şartları okunmadı, yalnız başlığına göre seçildi."})
+                             "note": "Şartları okunmadı, yalnız başlığına göre seçildi."})
         self.logger.info("Kariyer.net: %d ilan okundu, %d uygun", len(ads), len(jobs))
         return jobs

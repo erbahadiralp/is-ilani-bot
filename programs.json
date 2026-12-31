@@ -9,8 +9,8 @@
   {
     "company": "Turkcell",
     "name": "GNÇYTNK",
-    "url": "https://kariyerim.turkcell.com.tr/genc-yetenek",
-    "selector": "main",
+    "url": "https://kariyerim.turkcell.com.tr/talent-camp",
+    "selector": "div.camp",
     "expected_text": "GNÇYTNK"
   },
   {
@@ -31,8 +31,8 @@
   {
     "company": "Fibabanka",
     "name": "Fintern Future Talent Program",
-    "url": "https://www.fibabanka.com.tr/hakkimizda/insan-kaynaklari/fintern-future-talent-programi",
-    "selector": ".fiba-personal-banking__main",
+    "url": "https://www.fibabanka.com.tr/insan-kaynaklari/fintern-future-talent-program",
+    "selector": "main",
     "expected_text": "Fintern"
   },
   {

@@ -1,27 +1,45 @@
 """Official company/ATS job sources. Public job searches only; no application submission."""
 import json
 import logging
+import math
 import os
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from urllib.parse import urljoin, urlsplit, urlunsplit, parse_qsl, quote, urlencode
 
 import requests
 from bs4 import BeautifulSoup
+import config
+import database
 from watchlist import deadline_day, LABELS, assess, read_radar, relevant, program_name, matches, TECH, SENIOR, normalize
 from .base import BaseScraper
 from .verified_tls import get_isbank
 
 COMPANIES_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "companies.json")
+# Bu altyapilar botu 429 ile geri cevirir (Workday: Cloudflare robot dogrulamasi). Dogrulama asilmaya calisilmaz;
+# kaynaklar tek sirada, aralikli ve seyrek okunur.
+SLOW_TYPES = {"workday", "eightfold", "pcsx"}
+SLOW_PAUSE = 1.5  # Bu kaynaklarda iki istek arasi bekleme (saniye).
+LIMIT_WAIT = timedelta(hours=1)  # 429 veren diger kaynaklara en az bu kadar ara verilir.
+DETAIL_HOURS = 24  # Workday ilan metni bu sure bellekte tutulur, her okumada yeniden istenmez.
 TR_LOCATIONS = ["tr", "turkey", "turkiye", "istanbul", "ankara", "izmir", "antalya", "bursa", "kocaeli",
                 "gebze", "eskisehir", "mersin", "iskenderun", "tekirdag", "tur", "sariyer", "atasehir", "kucukyali", "maltepe", "pendik"]
 
 
 def plain(value):
     return BeautifulSoup(str(value or ""), "html.parser").get_text(" ", strip=True)
+
+
+def limit_wait(exc):
+    """Sitenin 429 ile istedigi bekleme suresi (en cok 6 saat, yazmiyorsa 0); hata 429 degilse None."""
+    response = getattr(exc, "response", None)
+    if response is None or response.status_code != 429:
+        return None
+    asked = str(response.headers.get("Retry-After", ""))
+    return min(timedelta(seconds=int(asked) if asked.isdigit() else 0), timedelta(hours=6))
 
 
 def expired(value):
@@ -68,6 +86,8 @@ def jsonld(soup):
 class CompanyScraper(BaseScraper):
     SOURCE_NAME = "company"
     _detail_cache = {}
+    _workday_details = {}
+    pause = 0
 
     def __init__(self):
         super().__init__()
@@ -79,6 +99,7 @@ class CompanyScraper(BaseScraper):
         self.raw_count = 0
 
     def _get_request(self, url, **kwargs):
+        time.sleep(self.pause)
         getter = get_isbank if urlsplit(url).hostname == "ik.isbank.com.tr" else requests.get
         response = getter(url, timeout=kwargs.pop("timeout", 25), **kwargs)
         response.raise_for_status()
@@ -97,23 +118,60 @@ class CompanyScraper(BaseScraper):
     def scrape(self):
         self.source_results = []
         jobs = {}
-        def check(company):
+        now = datetime.now()
+        saved = database.get_state("source_waits")
+        waits = json.loads(saved or "{}")  # Kaynak ya da tur adi -> bu zamandan once sorulmaz.
+        def waiting(key):
+            return waits.get(key, "") > now.isoformat()
+        def wait(key, delay):
+            waits[key] = (now + delay).isoformat()
+        def check(company, pause=0):
             worker = CompanyScraper()
             worker._detail_cache = {}
+            worker.pause = pause
             try:
                 found = worker.scrape_company(company)
                 return found, {"name": company["name"], "status": "ok", "raw": worker.raw_count, "eligible": len(found)}
             except Exception as exc:
-                return [], {"name": company["name"], "status": "error", "error": str(exc)}
+                return [], {"name": company["name"], "status": "error", "error": str(exc), "wait": limit_wait(exc)}
         enabled = [c for c in self.companies if c.get("enabled", True)]
+        fast = [c for c in enabled if c.get("type") not in SLOW_TYPES and not waiting(c["name"])]
+        slow = {c["name"]: c for c in enabled if c.get("type") in SLOW_TYPES}
+        # Her taramada en uzun suredir okunmayan birkaci okunur; boylece istekler saatlere yayilir.
+        due = sorted((c for c in slow.values() if not waiting(c["name"]) and not waiting("type:" + c["type"])),
+                     key=lambda c: waits.get(c["name"], ""))
+        share = math.ceil(len(slow) * config.COMPANY_INTERVAL_MINUTES / config.SLOW_SOURCE_MINUTES)
+        def read_slow():
+            results, limited = [], set()
+            for company in due[:share]:
+                if company["type"] not in limited:
+                    results.append(check(company, SLOW_PAUSE))
+                    if results[-1][1].get("wait") is not None:
+                        limited.add(company["type"])  # Ayni altyapidaki digerleri bu taramada zorlanmaz.
+            return results
         with ThreadPoolExecutor(max_workers=4) as pool:
-            for found, result in pool.map(check, enabled):
+            slow_results = pool.submit(read_slow)
+            for found, result in [*pool.map(check, fast), *slow_results.result()]:
                 self.source_results.append(result)
+                delay = result.pop("wait", None)
+                if result["name"] in slow:  # 5 dakika pay: sira tarama anina denk gelsin, bir tur kaymasin.
+                    wait(result["name"], timedelta(minutes=config.SLOW_SOURCE_MINUTES - 5))
+                    if delay:
+                        wait("type:" + slow[result["name"]]["type"], delay)
+                elif delay is not None:
+                    wait(result["name"], max(delay, LIMIT_WAIT))
                 jobs.update({job["url"]: job for job in found})
                 if result["status"] == "ok":
                     self.logger.info("%s: %d ilan okundu, %d uygun", result["name"], result["raw"], result["eligible"])
                 else:
                     self.logger.error("%s: kaynak okunamadi: %s", result["name"], result["error"])
+        read = {r["name"] for r in self.source_results}
+        # Sirasi gelmeyen kaynak ne basarili ne hatali sayilir; ariza sayaci oldugu gibi kalir.
+        self.source_results += [{"name": c["name"], "status": "skipped"} for c in enabled if c["name"] not in read]
+        current = {c["name"] for c in enabled} | {"type:" + t for t in SLOW_TYPES}
+        state = json.dumps({key: value for key, value in waits.items() if key in current}, ensure_ascii=False)
+        if state != (saved or "{}"):
+            database.set_state("source_waits", state)
         return list(jobs.values())
 
     def _job(self, company, title, url, location="", description="", deadline="", published=""):
@@ -190,6 +248,7 @@ class CompanyScraper(BaseScraper):
         base = company["api_url"].rstrip("/")
         def query(offset, facets):
             # Workday uses POST for read-only searches, not application submission.
+            time.sleep(self.pause)
             response = requests.post(base + "/jobs", json={"limit":20, "offset":offset,
                 "searchText":"", "appliedFacets":facets}, timeout=25)
             response.raise_for_status()
@@ -247,9 +306,12 @@ class CompanyScraper(BaseScraper):
                     continue
                 if not (relevant(title) or any(matches(title, k) for k in TECH)):
                     continue
-                detail = self._get_request(base + path).json().get("jobPostingInfo")
-                if not isinstance(detail, dict) or not detail.get("jobDescription"):
-                    raise ValueError("Workday job description missing")
+                read_at, detail = self._workday_details.get(base + path, (0, None))
+                if not detail or time.monotonic() - read_at > DETAIL_HOURS * 3600:
+                    detail = self._get_request(base + path).json().get("jobPostingInfo")
+                    if not isinstance(detail, dict) or not detail.get("jobDescription"):
+                        raise ValueError("Workday job description missing")
+                    self._workday_details[base + path] = (time.monotonic(), detail)
                 job = self._job(company, title, company["url"].rstrip("/") + path,
                     "Türkiye — " + (detail.get("location") or item.get("locationsText", "")),
                     detail["jobDescription"], detail.get("endDate", ""), detail.get("startDate", ""))
@@ -475,7 +537,7 @@ class CompanyScraper(BaseScraper):
                 if job and not portal:
                     # Turkcell bazi ilanlari basvuru baglantisini girmeden yayimlar. Baglanti eklenince
                     # adres degistigi icin ilan yeniden bildirilir.
-                    job["note"] = "ℹ️ Başvuru bağlantısı henüz açılmamış; eklenince yeniden haber verilecek."
+                    job["note"] = "Başvuru bağlantısı henüz açılmamış; eklenince yeniden haber verilecek."
                     try:
                         self._get_request(job["url"])
                     except requests.HTTPError as exc:
