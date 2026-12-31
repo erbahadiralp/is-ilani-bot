@@ -15,6 +15,8 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 from zoneinfo import ZoneInfo
 
+import requests
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import watchlist
@@ -279,6 +281,49 @@ class ApplicationTests(unittest.TestCase):
         self.db.cleanup_old_jobs(30)
         self.assertIsNone(self.db.get_job("b"))
         self.assertEqual([(j["title"], j["status"]) for j in self.db.applications()], [("eski a", "applied")])
+
+    def kariyer(self, slugs, get=None, pad=1000):
+        """Verilen adresleri iceren sahte listeyi okutur; (ilanlar, okuyucu, istek) doner."""
+        self.config.KARIYER_LIST_HOURS, self.config.PROXY_URL = 6, None
+        for name in [n for n in sys.modules if n.split(".")[0] == "scrapers"]:
+            del sys.modules[name]
+        from scrapers import kariyer
+        rows = slugs + [f"firma-a-s-kasiyer-{n}" for n in range(pad)]
+        text = "".join(f"<url><loc>https://www.kariyer.net/is-ilani/{s}</loc><lastmod>2026-12-30</lastmod></url>" for s in rows)
+        request = get or Mock(return_value=Mock(text=text))
+        with patch.object(kariyer.requests, "get", request):
+            scraper = kariyer.KariyerScraper()
+            return scraper.scrape(), scraper, request, kariyer
+
+    def test_kariyer_list_uses_title_without_company_name(self):
+        jobs, scraper, request, _ = self.kariyer([
+            "samet-kalip-ve-madeni-esya-san-ve-tic-a-s-junior-back-end-gelistirici-4515767",
+            "enpara-bank-anonim-sirketi-veri-yonetisimi-stajyeri-4619786",
+            "english-home-it-uygulama-destek-ve-iyilestirme-uzman-yardimcisi-1",
+            "essav-teknoloji-anonim-sirketi-giris-kalite-kontrol-uzman-yardimcisi-2",  # Alan yalniz sirket adinda.
+            "oksid-bilisim-teknoloji-sanayi-ve-ticaret-anonim-s-musteri-deneyimi-uzman-yardimcisi-3",
+            "gelecek-varlik-yonetimi-a-s-yazilim-gelistirme-cozum-lideri-4", "omuz-java-developer-5"])
+        self.assertEqual([(j["title"], j["company"]) for j in jobs], [
+            ("Junior Back End Gelistirici", "Samet Kalip Ve Madeni Esya San Ve Tic A S"),
+            ("Veri Yonetisimi Stajyeri", "Enpara Bank Anonim Sirketi"),
+            ("English Home It Uygulama Destek Ve Iyilestirme Uzman Yardimcisi", "Başlığın başında yazıyor")])
+        self.assertEqual(scraper.source_results, [{"name": "Kariyer.net", "status": "ok"}])
+        self.assertEqual(request.call_count, 1)  # Ilan sayfalari acilmaz.
+        self.assertTrue(self.db.save_job(jobs[0]))
+        renamed = {**jobs[0], "url": jobs[0]["url"].replace("junior", "jr")}
+        self.assertFalse(self.db.save_job(renamed))  # Adresi degisen ayni ilan tekrar bildirilmez.
+        self.scheduler("deliver_pending")()
+        self.assertIn("Şartları okunmadı", self.sent[0]["text"])
+
+    def test_kariyer_list_is_read_rarely_even_after_failure(self):
+        self.assertEqual(self.kariyer([])[1].source_results, [{"name": "Kariyer.net", "status": "ok"}])
+        _, scraper, request, _ = self.kariyer([])  # Yeniden baslayan bot da bekler.
+        self.assertEqual((request.call_count, scraper.source_results), (0, []))
+        for broken in (Mock(side_effect=requests.HTTPError("403")), Mock(return_value=Mock(text="<html>captcha</html>"))):
+            self.db.set_state("kariyer_checked", (datetime.now() - timedelta(hours=7)).isoformat())
+            jobs, scraper, _, _ = self.kariyer([], broken)
+            self.assertEqual((jobs, scraper.source_results[0]["status"]), ([], "error"))
+            self.assertEqual(self.kariyer([])[2].call_count, 0)
 
     def test_token_is_never_written_to_the_log(self):
         token = "1234567890:" + "Aa-_" * 9

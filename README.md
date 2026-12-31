@@ -1,6 +1,6 @@
 # İş İlanı Bulucu 
 
-Şirketlerin kariyer sayfalarını, LinkedIn'i ve Indeed'i tarayıp yeni mezun / junior yazılım ilanlarını Telegram'dan gönderen bot.
+Şirketlerin kariyer sayfalarını, LinkedIn'i, Indeed'i ve Kariyer.net'i tarayıp yeni mezun / junior yazılım ilanlarını Telegram'dan gönderen bot.
 
 - 95 şirket kaynağını 15 dakikada bir tarar.
 - Senior ilanları ve 1 yıldan fazla deneyim isteyenleri eler, aynı ilanı iki kez göndermez.

@@ -88,7 +88,7 @@ venv/bin/python tools/audit_programs.py
 venv/bin/python tools/audit_job_links.py
 ```
 
-Beklenen: 112 test başarılı; denetimde 95 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak kaynak üst üste 3 taramada okunamazsa Telegram uyarısı gelir (`SOURCE_ALERT_AFTER`), düzelince de haber verilir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
+Beklenen: 114 test başarılı; denetimde 95 kaynak. Sunucunun IP ve DNS koşulları yerelden farklıdır; bazı siteler sunucudan 403 veya 429 dönebilir. Tek bir kaynağın hatası taramayı durdurmaz, ancak kaynak üst üste 3 taramada okunamazsa Telegram uyarısı gelir (`SOURCE_ALERT_AFTER`), düzelince de haber verilir. Kalıcı hata veren bir kaynak varsa bilgisayarında `companies.json` içinde `enabled` değerini `false` yapıp pushla.
 
 Denetimler rapor dosyalarını yeniden yazar. Bir sonraki `git pull` öncesinde 3. adımdaki `git restore` komutunu çalıştır.
 
@@ -143,5 +143,5 @@ sudo systemctl start jobhunter
 
 ## Bilinçli olarak kapalı bırakılanlar
 
-- `KARIYER_ENABLED=false` kalmalı; doğrudan Kariyer.net taraması kapalıdır.
+- Kariyer.net listesi 6 saatte bir okunur (`KARIYER_LIST_HOURS`). Eski `KARIYER_ENABLED` satırı artık kullanılmaz.
 - `KARIYER_IMAP_*` alanları boş kalmalı. E-posta okuyucusu kod olarak hazırdır fakat bu alanlar boşken hiçbir bağlantı kurmaz.

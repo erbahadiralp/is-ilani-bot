@@ -123,4 +123,7 @@ DIGEST_HOUR = min(23, max(0, int(os.getenv("DIGEST_HOUR", "19"))))
 # Son basvuru tarihine bu kadar gun kala ve basvurudan bu kadar gun sonra hatirlatma gider.
 DEADLINE_REMINDER_DAYS = 3
 APPLICATION_REMINDER_DAYS = 14
-KARIYER_ENABLED = os.getenv("KARIYER_ENABLED", "false").lower() == "true"
+# Kariyer.net ilan listesi bu kadar saatte bir okunur; 0 kapatir. Sik okumada site engeller.
+KARIYER_LIST_HOURS = int(os.getenv("KARIYER_LIST_HOURS", "6"))
+if KARIYER_LIST_HOURS:
+    KARIYER_LIST_HOURS = max(3, KARIYER_LIST_HOURS)

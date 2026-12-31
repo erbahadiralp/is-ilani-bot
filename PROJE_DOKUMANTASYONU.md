@@ -210,9 +210,11 @@ Seçili içerik ve başvuru linkleri normalize edilip SHA-256 özeti alınır. M
 
 Mesaj **PROGRAM SAYFASI DEĞİŞTİ** der; kesin başvuru açılışı demek değildir. Kapanış, tarih veya koşul değişikliği de olabilir. İlk kurulumda zaten açık program yalnız bu monitörden açılış bildirimi üretmez. Bimser/Figopara'nın mevcut açık boş durumları doğrulanmıştır.
 
-## 11. Kariyer.net için proxy olmadan seçenek
+## 11. Kariyer.net
 
-Doğrudan okuyucu `KARIYER_ENABLED=false` ile kapalıdır. Hata sonrası süreç içi bekleme erişim engelini çözmez. 403'ün sebebi ayrıca incelenmelidir; otomatik olarak IP ban denmez.
+`scrapers/kariyer.py`, sitenin arama motorları için yayımladığı açık ilan listesini (`robots.txt` → `sitemapxml` → `/sitemaps/7`, yaklaşık 21 bin adres) günde dört kez tek istekle okur (`KARIYER_LIST_HOURS`, en az 3, 0 kapatır). Son okuma zamanı veritabanında tutulur; yeniden başlatma, `/tara` veya hata fazladan istek doğurmaz.
+
+İlan sayfaları açılmaz: site hızlı okumada 403 ve robot doğrulaması verir, bu koruma aşılmaya çalışılmaz. Başlık ilan adresinden çıkarılır; adresin başındaki şirket adı "A.Ş.", "Ltd. Şti." gibi eklerden ayrılır ki adında "yazılım" geçen şirketin satış ilanı eşleşmesin. Şartlar bilinmediği için yalnız başlığında junior, yeni mezun, uzman yardımcısı, staj ya da bilinen bir program adı geçen teknoloji ilanları gönderilir ve mesajda "Şartları okunmadı" yazar. Başlığında bunlar geçmeyen uygun ilanlar bu kaynaktan yakalanmaz. Listede binden az ilan görünürse kaynak hatalı sayılır.
 
 Alternatif `KariyerMailScraper`, kullanıcının İş Habercisi e-postalarını ayrı IMAP klasöründen salt okunur okur. `BODY.PEEK[]` kullanır; mesaj silmez veya okunmuş işaretlemez. Son 100 mesajdaki doğrudan HTTPS kariyer.net/is-ilani/ linkleri alınır ve başlık filtresi uygulanır. Kariyer.net'e ilan tarama isteği gönderilmez. Okuyucu `scheduler.py` içindeki şirket döngüsüne zaten bağlıdır ve `KARIYER_IMAP_HOST` boşken sessizce boş liste döner.
 
@@ -415,7 +417,7 @@ Paylaşılan platform sunucularına dikkat edilmelidir: bu oturumda `*.hrpeak.co
 
 ## 19. Ayarlar
 
-Gerekli gizli alanlar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. `DB_PATH` varsayılan jobs.db, `LOG_PATH` varsayılan bot.log. Şirket aralığı `COMPANY_INTERVAL_MINUTES`, doğrudan Kariyer.net anahtarı `KARIYER_ENABLED`. IMAP isteğe bağlıdır.
+Gerekli gizli alanlar `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`. `DB_PATH` varsayılan jobs.db, `LOG_PATH` varsayılan bot.log. Şirket aralığı `COMPANY_INTERVAL_MINUTES`, Kariyer.net listesinin okuma aralığı `KARIYER_LIST_HOURS`. IMAP isteğe bağlıdır.
 
 `.env.example` içindeki eski `CHECK_INTERVAL_MINUTES`, `QUIET_START`, `QUIET_END` mevcut scheduler'ı yönetmez. `PROXY_URL` bütün okuyucuların proxy kullandığı anlamına gelmez; JobSpy çağrısına otomatik aktarılmaz. Ayarı değiştirirken kodda kullanıldığı nokta kontrol edilmelidir.
 

@@ -108,9 +108,6 @@ def _run_scraping_cycle(force: bool = False) -> dict:
         JobSpyScraper(),    # LinkedIn + Indeed — python-jobspy
     ]
 
-    if config.KARIYER_ENABLED:
-        scrapers.append(KariyerScraper())
-
     total_new = 0
     stats_per_source: dict[str, int] = {}
 
@@ -207,7 +204,7 @@ def run_company_cycle():
         return {"total_new": 0, "by_source": {}, "skipped": True}
     try:
         counts = {}
-        for scraper in (CompanyScraper(), ProgramScraper(), KariyerMailScraper()):
+        for scraper in (CompanyScraper(), ProgramScraper(), KariyerMailScraper(), KariyerScraper()):
             counts[scraper.SOURCE_NAME] = sum(database.save_job(job) for job in scraper.safe_scrape())
             if hasattr(scraper, "source_results"):
                 report_source_health(scraper)

@@ -1,225 +1,73 @@
-"""
-scrapers/kariyer.py — Kariyer.net scraper
+"""Kariyer.net: sitenin arama motorlari icin yayimladigi acik ilan listesi.
 
-requests + BeautifulSoup4 kullanır (JavaScript gerektirmiyor).
-Her query için ayrı istek atar, sonuçları birleştirir.
+Site hizli okumada robot dogrulamasi cikarir. Bu yuzden gunde birkac kez yalniz bu tek liste okunur;
+ilan sayfalari acilmaz. Baslik ilan adresinden cikarilir, sartlar bilinmez.
 """
-
-import time
-import logging
-import urllib.parse
+from datetime import datetime, timedelta
+import re
 
 import requests
-from bs4 import BeautifulSoup
 
 import config
+import database
+from watchlist import LABELS, assess
 from .base import BaseScraper
 
-logger = logging.getLogger("scraper.kariyer")
+LIST_URL = "https://www.kariyer.net/sitemaps/7"
+MIN_ADS = 1000  # Listede normalde yaklasik 20 bin ilan var; cok azi listenin degistigini gosterir.
+COMPANY_LENGTH = 50  # Adresteki sirket adi en fazla bu kadar harftir, uzunu yarida kesilir.
+LEGAL = re.compile(r"-(?:a-s|as|ltd(?:-sti)?|sti|limi[a-z]*(?:-s[a-z]*)?|anonim(?:-s[a-z]*)?)(?=-)")
+CUT_COMPANY = re.compile(r"-(?:san|sanayi|tic|ticaret|hizmetleri|danismanlik|dis|ith|ihr)(?:-[a-z]+)?-?$")
+
+
+def split_slug(slug):
+    """'samet-kalip-a-s-junior-gelistirici' -> ('samet kalip a s', 'junior gelistirici'). Sirket ayrilamazsa bos kalir."""
+    ends = [m.end() for m in LEGAL.finditer(slug) if m.start() < COMPANY_LENGTH]
+    if ends:
+        cut = ends[-1]
+    else:
+        cut = next((n for n in (COMPANY_LENGTH, COMPANY_LENGTH - 1) if slug[n:n + 1] == "-" and CUT_COMPANY.search(slug[:n])), 0)
+    return slug[:cut].replace("-", " ").strip(), slug[cut:].replace("-", " ").strip()
 
 
 class KariyerScraper(BaseScraper):
     SOURCE_NAME = "kariyer"
-    _blocked_until = 0.0
-
-    BASE_URL = "https://www.kariyer.net/is-ilanlari"
+    _rejected: set[str] = set()  # Elenen adresler; ayni 20 bin baslik her okumada yeniden degerlendirilmez.
 
     def scrape(self) -> list[dict]:
-        """Kariyer.net'i tüm sorgular için tara."""
-        if not config.KARIYER_ENABLED or time.monotonic() < type(self)._blocked_until:
+        self.source_results = []
+        now = datetime.now()
+        last = database.get_state("kariyer_checked")
+        if not config.KARIYER_LIST_HOURS or last and now - datetime.fromisoformat(last) < timedelta(hours=config.KARIYER_LIST_HOURS):
             return []
-
-        all_jobs: list[dict] = []
-        seen_urls: set[str] = set()
-
-        # Create one session to persist cookies/headers like a real browser
-        session = requests.Session()
-
-        # Her sorgu için ilk 3 sayfayı tara (orijinaldeki gibi sayfalama)
-        for query in config.SEARCH_QUERIES:
-            self.logger.info("Kariyer.net sorgu: '%s'", query)
-            for page in range(1, 4):
-                try:
-                    jobs = self._scrape_query(session, query, page)
-                    if not jobs:
-                        break  # Sayfa boşsa sonraki sorguya geç
-                    
-                    new_count = 0
-                    for job in jobs:
-                        url = job["url"]
-                        if url not in seen_urls:
-                            seen_urls.add(url)
-                            all_jobs.append(job)
-                            new_count += 1
-                    
-                    self.logger.info("  → Sayfa %d: %d yeni ilan bulundu", page, new_count)
-                    if new_count == 0:
-                        break  # Bu sayfadaki tüm ilanlar zaten görülmüşse döngüden çık
-                except Exception as e:
-                    self.logger.warning("Kariyer.net sorgu hatası ('%s' - Sayfa %d): %s", query, page, e)
-                    type(self)._blocked_until = time.monotonic() + 6 * 3600
-                    return all_jobs
-                self.random_sleep(3, 6) # blocklanmamak için gecikme
-
-        return all_jobs
-
-    def _scrape_query(self, session, query: str, page: int) -> list[dict]:
-        """Tek bir sorgu ve sayfa için Kariyer.net'i tara."""
-        params = {
-            "q": query,
-            "city": "istanbul",
-            "cp": str(page),
-        }
-        url = f"{self.BASE_URL}?{urllib.parse.urlencode(params)}"
-
-        headers = {
-            "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
-            "Referer": "https://www.google.com",
-        }
-
-        proxy_url = config.PROXY_URL or None
-
-        resp = session.get(
-            url,
-            headers=headers,
-            proxies={"http": proxy_url, "https": proxy_url} if proxy_url else None,
-            timeout=15,
-            allow_redirects=True,
-        )
-        if resp.status_code != 200:
-            raise Exception(f"HTTP {resp.status_code}")
-
-        if any(marker in resp.text.lower() for marker in ("verify you are human", "cf-chl-", "access denied", "captcha")):
-            raise RuntimeError("Kariyer.net erisim dogrulamasi istedi; tarama durduruldu")
-        return self._parse(resp.text)
-
-    def _parse(self, html: str) -> list[dict]:
-        """HTML'den ilan kartlarını parse et."""
-        soup = BeautifulSoup(html, "html.parser")
-        jobs: list[dict] = []
-
-        # Kariyer.net ilan kartları — class adı değişebilir, birden fazla selector dene
-        # Birincil selector: liste item
-        cards = soup.select("div.job-list-item")
-        if not cards:
-            # Alternatif selector (sayfa yapısı değişmişse)
-            cards = soup.select("article.job-item")
-        if not cards:
-            cards = soup.select("[class*='job-list']")
-
-        self.logger.debug("Kariyer.net: %d kart bulundu", len(cards))
-
-        for card in cards:
-            try:
-                job = self._parse_card(card)
-                if job and self.passes_filter(job["title"]):
-                    jobs.append(job)
-            except Exception as e:
-                self.logger.debug("Kart parse hatası: %s", e)
-                continue
-
-        # Eğer yukarıdaki selector'lar çalışmazsa, JSON LD dene
-        if not jobs:
-            jobs = self._parse_json_ld(soup)
-
+        # Basarisiz deneme de sayilir: engellenen istek 15 dakikada bir yinelenmez.
+        database.set_state("kariyer_checked", now.isoformat())
+        try:
+            jobs = self._read()
+        except (requests.RequestException, ValueError) as exc:
+            self.logger.error("Kariyer.net listesi okunamadi: %s", exc)
+            self.source_results.append({"name": "Kariyer.net", "status": "error", "error": str(exc)})
+            return []
+        self.source_results.append({"name": "Kariyer.net", "status": "ok"})
         return jobs
 
-    def _parse_card(self, card) -> dict | None:
-        """Tek bir ilan kartını dict'e çevir."""
-        # Başlık
-        title_el = (
-            card.select_one("h3 a")
-            or card.select_one("h2 a")
-            or card.select_one("a.job-title")
-            or card.select_one("[class*='title']")
-        )
-        if not title_el:
-            return None
-        title = title_el.get_text(strip=True)
-
-        # URL
-        href = title_el.get("href", "")
-        if href.startswith("http"):
-            url = href
-        elif href:
-            url = f"https://www.kariyer.net{href}"
-        else:
-            return None
-
-        # Firma
-        company_el = (
-            card.select_one("[class*='company']")
-            or card.select_one("[class*='employer']")
-            or card.select_one("span.company-name")
-        )
-        company = company_el.get_text(strip=True) if company_el else "Belirtilmemiş"
-
-        # Konum
-        location_el = (
-            card.select_one("[class*='location']")
-            or card.select_one("[class*='city']")
-            or card.select_one("span.location")
-        )
-        location = location_el.get_text(strip=True) if location_el else config.SEARCH_LOCATION
-
-        return {
-            "title": title,
-            "company": company,
-            "location": location,
-            "source": self.SOURCE_NAME,
-            "url": url,
-        }
-
-    def _parse_json_ld(self, soup: BeautifulSoup) -> list[dict]:
-        """
-        JSON-LD structured data'dan ilanları topla.
-        Modern siteler bunu kullanır, daha güvenilir.
-        """
-        import json
-
+    def _read(self):
+        response = requests.get(LIST_URL, timeout=60, headers={"User-Agent": "Mozilla/5.0 (compatible; job-alert-bot)"})
+        response.raise_for_status()
+        ads = re.findall(r"<loc>(https://www\.kariyer\.net/is-ilani/([^<]+)-(\d+))</loc>", response.text)
+        if len(ads) < MIN_ADS:
+            raise ValueError(f"Ilan listesi degisti: {len(ads)} ilan bulundu")
         jobs = []
-        for script in soup.find_all("script", type="application/ld+json"):
-            try:
-                data = json.loads(script.string or "")
-                if isinstance(data, list):
-                    items = data
-                elif isinstance(data, dict):
-                    items = [data]
-                else:
-                    continue
-                for item in items:
-                    if item.get("@type") == "JobPosting":
-                        title = item.get("title", "")
-                        if not title or not self.passes_filter(title):
-                            continue
-                        org = item.get("hiringOrganization", {})
-                        company = (
-                            org.get("name", "Belirtilmemiş")
-                            if isinstance(org, dict)
-                            else "Belirtilmemiş"
-                        )
-                        loc = item.get("jobLocation", {})
-                        if isinstance(loc, dict):
-                            addr = loc.get("address", {})
-                            if isinstance(addr, dict):
-                                location = addr.get("addressLocality", config.SEARCH_LOCATION)
-                            else:
-                                location = config.SEARCH_LOCATION
-                        else:
-                            location = config.SEARCH_LOCATION
-                        url = item.get("url", "")
-                        if not url:
-                            continue
-                        jobs.append(
-                            {
-                                "title": title,
-                                "company": company,
-                                "location": location,
-                                "source": self.SOURCE_NAME,
-                                "url": url,
-                            }
-                        )
-            except (json.JSONDecodeError, AttributeError):
+        for url, slug, ad_id in ads:
+            if slug in self._rejected:
                 continue
+            company, title = split_slug(slug)
+            label = assess(title)
+            if not label:
+                self._rejected.add(slug)
+            else:
+                jobs.append({"title": title.title(), "company": company.title() or "Başlığın başında yazıyor", "location": "İlanda yazıyor",
+                             "source": self.SOURCE_NAME, "url": url, "dedup_key": "kariyer.net:" + ad_id, "experience": LABELS[label],
+                             "note": "⚠️ Şartları okunmadı, yalnız başlığına göre seçildi."})
+        self.logger.info("Kariyer.net: %d ilan okundu, %d uygun", len(ads), len(jobs))
         return jobs

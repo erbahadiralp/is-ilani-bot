@@ -239,7 +239,7 @@ class TrackingTests(unittest.TestCase):
         fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_run_scraping_cycle")
         scraper = types.SimpleNamespace(SOURCE_NAME="jobspy", safe_scrape=lambda: [self.job], source_results=[{"name": "LinkedIn", "status": "error"}])
         scope = {"_get_window": lambda: "day", "INTERVAL_DAY": 15, "INTERVAL_EVE": 45, "logger": Mock(), "database": self.db,
-                 "JobSpyScraper": lambda: scraper, "config": types.SimpleNamespace(KARIYER_ENABLED=False),
+                 "JobSpyScraper": lambda: scraper, "config": types.SimpleNamespace(),
                  "deliver_pending": Mock(), "report_source_health": Mock()}
         exec(compile(ast.Module(body=[fn], type_ignores=[]), "scheduler.py", "exec"), scope)
         self.assertEqual(scope["_run_scraping_cycle"]()["total_new"], 1)
