@@ -4,7 +4,7 @@
 
 - 94 şirket kaynağını tarar: çoğunu 15 dakikada, sık sorguya izin vermeyenleri 2 saatte bir.
 - Senior ilanları ve 1 yıldan fazla deneyim isteyenleri eler, aynı ilanı iki kez göndermez.
-- Yeni mezun ve staj ilanlarını hemen, deneyim şartı belirsiz olanları günlük özette gönderir.
+- Her ilanı bulduğu anda ayrı mesajla, deneyim durumunu yazarak gönderir.
 - **Başvurdum / Geç** düğmeleriyle başvuruları takip eder, son başvuru tarihini hatırlatır.
 - Bir kaynak bozulursa haber verir.
 

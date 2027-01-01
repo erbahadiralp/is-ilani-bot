@@ -1,4 +1,4 @@
-"""Basvuru takibi, son basvuru tarihi ve gunluk ozet testleri. Ag ve gercek Telegram kullanilmaz."""
+"""Basvuru takibi, son basvuru tarihi ve hatirlatma testleri. Ag ve gercek Telegram kullanilmaz."""
 import ast
 import asyncio
 from datetime import date, datetime, timedelta, timezone
@@ -64,8 +64,8 @@ class ApplicationTests(unittest.TestCase):
         exec(compile(ast.Module(body=[fn], type_ignores=[]), "scheduler.py", "exec"), scope)
         return scope[name]
 
-    def summary(self, hour=19, days=0):
-        self.scheduler("run_daily_summary")(datetime(TODAY.year, TODAY.month, TODAY.day, hour, 5) + timedelta(days=days))
+    def remind(self, hour=19, days=0):
+        self.scheduler("run_reminders")(datetime(TODAY.year, TODAY.month, TODAY.day, hour, 5) + timedelta(days=days))
 
     def add(self, key, label=EARLY, deadline="", sent=False, **extra):
         job = {"title": f"İlan {key}", "company": "Test & Co", "source": "company", "location": "İstanbul",
@@ -96,13 +96,21 @@ class ApplicationTests(unittest.TestCase):
                                 ("2027-01-27T00:00:00", "2027-01-27"), ("", ""), (None, ""), ("yakında", ""), ("31.02.2027", "")):
             self.assertEqual(watchlist.deadline_day(value), expected, value)
 
-    def test_only_open_and_expects_wait_for_digest(self):
-        waiting = {k for k, label in watchlist.LABELS.items() if watchlist.waits_for_digest({"experience": label})}
-        self.assertEqual(waiting, {"open", "expects"})
-        self.assertFalse(watchlist.waits_for_digest({"source": "program"}))
-        for days, waits in ((1, False), (2, False), (3, True)):  # Suresi dolmak uzere olan ilan ozeti beklemez.
-            job = {"experience": OPEN, "application_deadline": (date(2027, 1, 1) + timedelta(days=days)).isoformat()}
-            self.assertEqual(watchlist.waits_for_digest(job, date(2027, 1, 1)), waits)
+    def test_every_ad_is_sent_at_once_in_its_own_message(self):
+        for key, label in watchlist.LABELS.items():
+            self.add(key, label)
+        with self.db._get_conn() as conn:  # Eski surumde ozete ayrilmis ilan da bekletilmez.
+            conn.execute("ALTER TABLE jobs ADD COLUMN digest INTEGER NOT NULL DEFAULT 0")
+            conn.execute("UPDATE jobs SET digest=1")
+        self.add("sonradan", OPEN)
+        self.scheduler("deliver_pending")()
+        self.assertEqual(len(self.sent), len(watchlist.LABELS) + 1)
+        for message, label in zip(self.sent, [*watchlist.LABELS.values(), OPEN]):
+            self.assertIn(f"\n{label}\n", message["text"])
+            self.assertEqual(self.actions(message["reply_markup"]), ["applied", "skipped"])
+        self.remind()
+        self.assertEqual(len(self.sent), len(watchlist.LABELS) + 1)
+        self.assertEqual(self.db.pending_alerts(), [])
 
     def test_alert_has_deadline_and_buttons(self):
         job_id = self.add("a", deadline="2099-01-15")
@@ -155,47 +163,37 @@ class ApplicationTests(unittest.TestCase):
         asyncio.run(self.bot.on_button(update, types.SimpleNamespace(bot=None)))
         self.assertEqual(self.db.get_job(job_id)["status"], "applied")
 
-    def test_digest_is_sent_once_a_day_with_numbers_that_open_the_ad(self):
-        ids = [self.add(f"d{n}", OPEN if n % 2 else EXPECTS, title="Ç" * 200 + "<b>") for n in range(23)]
-        self.add("acil")
-        self.scheduler("deliver_pending")()
-        self.assertEqual(len(self.sent), 1)  # Yalniz yeni mezun ilani hemen gider.
-        self.summary(hour=18)
-        self.assertEqual(len(self.sent), 1)
-        self.summary()
-        digests = self.sent[1:]
-        self.assertEqual([len(self.actions(m["reply_markup"])) for m in digests], [10, 10, 3])
-        self.assertEqual([b["callback_data"] for m in digests for row in m["reply_markup"]["inline_keyboard"] for b in row], ["open:" + i for i in ids])
-        for message in digests:
+    def test_reminders_are_sent_once_a_day_with_numbers_that_open_the_ad(self):
+        soon = (TODAY + timedelta(days=2)).isoformat()
+        ids = [self.add(f"d{n:02}", deadline=soon, sent=True, title="Ç" * 200 + "<b>") for n in range(23)]
+        self.remind(hour=18)
+        self.assertEqual(self.sent, [])
+        self.remind()
+        self.assertEqual([len(self.actions(m["reply_markup"])) for m in self.sent], [10, 10, 3])
+        self.assertEqual([b["callback_data"] for m in self.sent for row in m["reply_markup"]["inline_keyboard"] for b in row], ["open:" + i for i in ids])
+        for message in self.sent:
             self.assertLess(len(re.sub(r"<[^>]+>", "", message["text"])), 4096)
             self.assertNotIn("<b><b>", message["text"])
-        self.add("sonradan", OPEN)
-        self.summary(hour=23)
+        self.add("sonradan", deadline=soon, sent=True)
+        self.remind(hour=23)
+        self.assertEqual(len(self.sent), 3)
+        self.remind(days=1)
         self.assertEqual(len(self.sent), 4)
-        self.summary(days=1)
-        self.assertEqual(len(self.sent), 5)
         self.press("open:" + ids[0])
-        for part in ("Kayıtlı ilan", "Test &amp; Co · İstanbul", "https://example.com/d0?a=1&amp;b=2"):
+        for part in ("Kayıtlı ilan", "Test &amp; Co · İstanbul", "https://example.com/d00?a=1&amp;b=2"):
             self.assertIn(part, self.sent[-1]["text"])
         self.assertEqual(self.actions(self.sent[-1]["reply_markup"]), ["applied", "skipped"])
 
-    def test_failed_digest_is_retried_without_repeating_sent_part(self):
-        for n in range(12):
-            self.add(f"d{n}", OPEN)
+    def test_failed_reminder_is_retried_without_repeating_sent_part(self):
+        ids = [self.add(f"d{n:02}", deadline=(TODAY + timedelta(days=2)).isoformat(), sent=True) for n in range(12)]
         self.telegram_ok = False
-        self.summary()
-        self.assertEqual(len(self.db.pending_digest()), 12)
+        self.remind()
+        self.assertEqual(len(self.db.closing_jobs(TODAY, 3)), 12)
         self.telegram_ok = True
-        self.db.mark_jobs("notified", [j["id"] for j in self.db.pending_digest()[:10]])
-        self.summary()
+        self.db.mark_jobs("reminded", ids[:10])
+        self.remind()
         self.assertEqual([len(self.actions(m["reply_markup"])) for m in self.sent], [2])
-        self.assertEqual(self.db.pending_digest(), [])
-
-    def test_waiting_digest_does_not_block_urgent_alerts(self):
-        for n in range(105):
-            self.add(f"d{n}", OPEN)
-        urgent = self.add("acil")
-        self.assertEqual([i for i, _ in self.db.pending_alerts()], [urgent])
+        self.assertEqual(self.db.closing_jobs(TODAY, 3), [])
 
     def test_deadline_reminder_once_and_only_for_undecided_ads(self):
         day = lambda n: (TODAY + timedelta(days=n)).isoformat()
@@ -206,8 +204,8 @@ class ApplicationTests(unittest.TestCase):
         self.add("yeni", deadline=day(2))
         for key, action in (("basvurdu", "applied"), ("gecti", "skipped")):
             self.db.change_status(self.add(key, deadline=day(1), sent=True), action)
-        self.summary()
-        self.summary(hour=20)
+        self.remind()
+        self.remind(hour=20)
         self.assertEqual(len(self.sent), 1)
         self.assertIn("SON BAŞVURU YAKLAŞIYOR", self.sent[0]["text"])
         self.assertEqual(self.sent[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"], "open:" + due)
@@ -234,8 +232,8 @@ class ApplicationTests(unittest.TestCase):
         self.db.change_status(ids[2], "reply")
         with self.db._get_conn() as conn:
             conn.execute("UPDATE jobs SET applied_at=? WHERE id IN (?,?)", ((datetime.now() - timedelta(days=15)).isoformat(), ids[0], ids[2]))
-        self.summary()
-        self.summary(days=1)
+        self.remind()
+        self.remind(days=1)
         self.assertEqual(len(self.sent), 1)
         self.assertIn("14 GÜNDÜR DÖNÜŞ GELMEYEN", self.sent[0]["text"])
         self.assertIn("İlan eski", self.sent[0]["text"])
@@ -276,7 +274,7 @@ class ApplicationTests(unittest.TestCase):
             conn.executemany("INSERT INTO jobs VALUES(?,?,'x','y','company','https://old','2010-01-01')", [("a", "eski a"), ("b", "eski b")])
         self.db.init_db()
         self.db.init_db()
-        self.assertEqual((self.db.pending_alerts(), self.db.pending_digest()), ([], []))
+        self.assertEqual(self.db.pending_alerts(), [])
         self.press("applied:a")
         self.db.cleanup_old_jobs(30)
         self.assertIsNone(self.db.get_job("b"))

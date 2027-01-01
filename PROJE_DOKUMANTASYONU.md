@@ -103,7 +103,7 @@ Saat dilimi **Europe/Istanbul**. Tablo `scheduler.py` tetikleyicilerini gösteri
 | İş | Plan |
 |---|---|
 | Şirket + program + IMAP | Gece dahil 24 saat, varsayılan 15 dakika aralık |
-| Günlük özet ve hatırlatmalar | Günde bir, `DIGEST_HOUR` (varsayılan 19:00) sonrasında; gönderilemezse 5 dakikada bir yinelenir |
+| Son başvuru ve dönüş hatırlatmaları | Günde bir, `DIGEST_HOUR` (varsayılan 19:00) sonrasında; gönderilemezse 5 dakikada bir yinelenir |
 | Bekleyen bildirimler | 2 dakika aralık; şirket döngüsü sonunda da denenir |
 | LinkedIn/Indeed gündüz | 08:00–18:45; her saatin 00, 15, 30, 45. dakikası |
 | LinkedIn/Indeed akşam | 19:00, 19:45, 20:00, 20:45, 21:00, 21:45, 22:00, 22:45, 23:00, 23:45 |
@@ -236,7 +236,7 @@ Hız İş Habercisi teslim sıklığına bağlıdır; bot e-posta gelmeden ilan�
 
 Yeni ilan `notified=0` ve JSON payload ile SQLite'a yazılır. Telegram başarısından sonra bildirilmiş yapılır; hatada kuyrukta kalır. Teslim döngüsü ilk başarısız mesajda durur, sonraki mesajlar gecikebilir.
 
-"Deneyim şartı yazmıyor" ve "Yıl yazmıyor ama deneyim bekliyor" etiketli ilanlar `digest=1` ile yazılır ve anlık teslime girmez; `run_daily_summary` onları günde bir, onarlı mesajlarla gönderir. Süresi iki gün içinde dolan ilan bu ayrımın dışındadır ve hemen gider (`watchlist.waits_for_digest`). Aynı görev önce son başvurusuna 3 gün kalan işaretlenmemiş ilanları (yalnız öğrencilere açık stajlar hariç), sonra 14 gündür dönüş gelmeyen başvuruları birer kez hatırlatır. Gönderilen her mesajın ilanları hemen işaretlendiği için yarım kalan özet baştan tekrarlanmaz.
+Bütün ilanlar etiketi ne olursa olsun bulunduğu anda ayrı mesajla gider. `run_reminders` günde bir, önce son başvurusuna 3 gün kalan işaretlenmemiş ilanları (yalnız öğrencilere açık stajlar hariç), sonra 14 gündür dönüş gelmeyen başvuruları birer kez hatırlatır. Gönderilen her mesajın ilanları hemen işaretlendiği için yarım kalan hatırlatma baştan tekrarlanmaz.
 
 Başvuru durumu `jobs` tablosundadır: `status` (applied, reply, rejected, skipped), `applied_at`, `replied`. Düğmeler `database.STATUS_CHANGES` tablosundaki geçişleri yapar; ilanın güncel durumuna uymayan eski bir düğme kaydı değiştirmez. Düğmeler ve `/basvurular` yalnız `TELEGRAM_CHAT_ID` sohbetinde çalışır. Durumu işaretlenmiş kayıtlar DB temizliğinde silinmez.
 

@@ -15,7 +15,7 @@ from typing import Optional
 
 import config
 from source_errors import explain
-from watchlist import LABELS, deadline_day, waits_for_digest, without_emoji
+from watchlist import LABELS, deadline_day, without_emoji
 
 logger = logging.getLogger("database")
 
@@ -68,7 +68,7 @@ def init_db() -> None:
             conn.execute("ALTER TABLE jobs ADD COLUMN notified INTEGER NOT NULL DEFAULT 1")
         if "payload" not in columns:
             conn.execute("ALTER TABLE jobs ADD COLUMN payload TEXT")
-        for name, kind in (("digest", "INTEGER NOT NULL DEFAULT 0"), ("deadline", "TEXT"), ("status", "TEXT"), ("applied_at", "TEXT"),
+        for name, kind in (("deadline", "TEXT"), ("status", "TEXT"), ("applied_at", "TEXT"),
                            ("replied", "INTEGER NOT NULL DEFAULT 0"), ("reminded", "INTEGER NOT NULL DEFAULT 0"),
                            ("followed_up", "INTEGER NOT NULL DEFAULT 0")):
             if name not in columns:
@@ -103,8 +103,8 @@ def save_job(job: Job) -> bool:
         try:
             conn.execute(
                 """
-                INSERT INTO jobs (id, title, company, location, source, url, found_at, notified, payload, digest, deadline)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+                INSERT INTO jobs (id, title, company, location, source, url, found_at, notified, payload, deadline)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                 """,
                 (
                     job_id,
@@ -115,7 +115,6 @@ def save_job(job: Job) -> bool:
                     job.get("url", ""),
                     datetime.now().isoformat(),
                     json.dumps(job, ensure_ascii=False),
-                    int(waits_for_digest(job)),
                     deadline,
                 ),
             )
@@ -178,9 +177,8 @@ def get_recent_jobs(limit: int = 5) -> list[dict]:
 
 
 def pending_alerts(limit=100):
-    """Hemen gonderilecek ilanlar; gunluk ozeti bekleyenler pending_digest ile okunur."""
     with _get_conn() as conn:
-        rows = conn.execute("SELECT id, payload FROM jobs WHERE notified = 0 AND digest = 0 ORDER BY found_at LIMIT ?", (limit,)).fetchall()
+        rows = conn.execute("SELECT id, payload FROM jobs WHERE notified = 0 ORDER BY found_at LIMIT ?", (limit,)).fetchall()
     return [(row["id"], _payload(row["payload"])) for row in rows]
 
 
@@ -205,10 +203,6 @@ def get_job(job_id):
     return next(iter(_jobs_where("id = ?", (job_id,))), None)
 
 
-def pending_digest():
-    return _jobs_where("notified = 0 AND digest = 1 ORDER BY found_at")
-
-
 def closing_jobs(today, days):
     """Suresi dolmak uzere olan, henuz isaretlenmemis ilanlar. Yeni bildirilen ve yalniz ogrencilere acik ilanlar haric."""
     recent = (datetime.now() - timedelta(hours=20)).isoformat()
@@ -228,7 +222,7 @@ def applications():
 
 
 def mark_jobs(column, job_ids):
-    if column not in ("notified", "reminded", "followed_up"):
+    if column not in ("reminded", "followed_up"):
         raise ValueError(column)
     with _get_conn() as conn:
         conn.executemany(f"UPDATE jobs SET {column} = 1 WHERE id = ?", [(i,) for i in job_ids])

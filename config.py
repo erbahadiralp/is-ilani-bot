@@ -120,7 +120,7 @@ COMPANY_INTERVAL_MINUTES = max(5, int(os.getenv("COMPANY_INTERVAL_MINUTES", "15"
 SLOW_SOURCE_MINUTES = max(60, int(os.getenv("SLOW_SOURCE_MINUTES", "120")))
 # Bir kaynak ust uste bu kadar taramada okunamazsa Telegram alarmi gider.
 SOURCE_ALERT_AFTER = max(1, int(os.getenv("SOURCE_ALERT_AFTER", "3")))
-# Deneyim sarti yazmayan / deneyim bekleyen ilanlar bu saatte tek ozette gelir (Europe/Istanbul).
+# Son basvuru ve donus hatirlatmalari gunde bir, bu saatte gelir (Europe/Istanbul).
 DIGEST_HOUR = min(23, max(0, int(os.getenv("DIGEST_HOUR", "19"))))
 # Son basvuru tarihine bu kadar gun kala ve basvurudan bu kadar gun sonra hatirlatma gider.
 DEADLINE_REMINDER_DAYS = 3

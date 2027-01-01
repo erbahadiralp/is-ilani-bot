@@ -87,9 +87,6 @@ async def cmd_tara(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"<b>Toplam yeni ilan:</b> {total_new}\n\n"
                 f"<b>Kaynağa göre:</b>\n{source_text}"
             )
-            waiting = len(database.pending_digest())
-            if waiting:
-                summary += f"\n\n{waiting} ilan günlük özeti bekliyor (saat {config.DIGEST_HOUR:02d}:00)."
             notifier._send_message(summary)
         except Exception as e:
             logger.error("/tara komutu hata: %s", e, exc_info=True)
@@ -225,7 +222,7 @@ def _build_status_text(stats: dict) -> str:
         f"  08:00–18:59 → her {INTERVAL_DAY} dk\n"
         f"  19:00–23:59 → her {INTERVAL_EVE} dk\n"
         "  00:00–07:59 → LinkedIn/Indeed taraması yok\n"
-        f"  {config.DIGEST_HOUR:02d}:00 → günlük özet ve hatırlatmalar\n"
+        f"  {config.DIGEST_HOUR:02d}:00 → hatırlatmalar\n"
         "\n"
         "<b>Komutlar:</b>\n"
         "  /tara — Anlık tarama başlat\n"

@@ -36,14 +36,6 @@ def deadline_day(value):
     except ValueError:
         return ""
 
-def waits_for_digest(job, today=None):
-    """Ilan gunluk ozeti bekleyebilir mi? Suresi iki gun icinde dolan ilan etiketi ne olursa olsun beklemez."""
-    if job.get("experience") not in DIGEST_LABELS:
-        return False
-    today = today or datetime.now(ZoneInfo("Europe/Istanbul")).date()
-    day = deadline_day(job.get("application_deadline"))
-    return not day or day > (today + timedelta(days=2)).isoformat()
-
 def read_radar():
     companies, programs = [], []
     mode, sector = "companies", ""
@@ -97,8 +89,6 @@ LABELS = {
     "intern_grad": "Staj: mezunlar da başvurabilir",
     "student": "Staj / öğrenci programı: öğrencilere yönelik",
 }
-# Bu etiketli ilanlar aninda degil, gunluk ozette bildirilir.
-DIGEST_LABELS = {LABELS["open"], LABELS["expects"]}
 # Tek basina yazilim alani gostermeyen TECH terimleri: "Business Development", "Akustik Test Muhendisi",
 # "Mobile Hydraulic", "Motor Sistem Muhendisi". Junior kaniti yoksa bunlar alan kaniti sayilmaz.
 WEAK_TECH = {"development", "mobile", "mobil", "test engineer", "test mühendisi", "system engineer",
