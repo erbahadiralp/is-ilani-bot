@@ -9,6 +9,7 @@ Başlatma sırası:
 """
 
 import logging
+import os
 import sys
 
 import config  # logging setup burada yapılır
@@ -24,6 +25,18 @@ def first_scan():
         run_company_cycle()
     except Exception as e:
         logger.error("İlk tarama hatası: %s", e, exc_info=True)
+
+
+def close_now():
+    """Süren taramayı beklemeden kapanır.
+
+    Python normalde bütün iş parçacıklarının bitmesini bekler: kapanış dakikalar sürer, yarım kalan tarama da
+    yeni iş açamadığı için sahte çökme alarmı gönderir. Yalnız o an gönderilen ilanın kaydedilmesi beklenir.
+    """
+    from scheduler import _delivery_lock
+    _delivery_lock.acquire(timeout=20)
+    logging.shutdown()
+    os._exit(0)
 
 
 def main():
@@ -77,6 +90,7 @@ def main():
         scheduler.shutdown(wait=False)
         logger.info("Scheduler kapatıldı.")
         logger.info("Bot temiz şekilde sonlandırıldı.")
+    close_now()  # Beklenmeyen hatada buraya gelinmez; hata loga yazılır.
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -363,6 +364,36 @@ class ApplicationTests(unittest.TestCase):
         for text in (log.read_text(encoding="utf-8"), run.stderr.decode("utf-8", "replace")):
             self.assertNotIn(token, text)
             self.assertEqual(text.count("TOKEN_GIZLI"), 2)  # httpx satiri hic yazilmaz.
+
+    def test_bot_closes_at_once_during_a_scan_without_crash_alarm(self):
+        code = ("import time, types\n"
+                "from concurrent.futures import ThreadPoolExecutor\n"
+                "import bot, main, notifier, scheduler\n"
+                "notifier.send_status_message = lambda *a: True\n"
+                "notifier._send_message = lambda *a, **k: print('MESAJ', a) or True\n"
+                "scheduler.run_scraping_cycle = scheduler.run_company_cycle = lambda *a, **k: None\n"
+                "def scan():\n"
+                "    from scrapers.base import BaseScraper\n"
+                "    class Slow(BaseScraper):\n"
+                "        SOURCE_NAME = 'company'\n"
+                "        def scrape(self):\n"
+                "            print('TARAMA', flush=True)\n"
+                "            with ThreadPoolExecutor(2) as pool:\n"
+                "                list(pool.map(time.sleep, [8] * 2))\n"
+                "            with ThreadPoolExecutor(2) as pool:\n"
+                "                return list(pool.map(str, [1]))\n"
+                "    Slow().safe_scrape()\n"
+                "main.first_scan = scan\n"
+                "bot.create_application = lambda: types.SimpleNamespace(run_polling=lambda **k: time.sleep(2) or print('KAPAN', time.time(), flush=True))\n"
+                "main.main()\n")
+        env = {**os.environ, "LOG_PATH": str(Path(self.tmp.name) / "bot.log"), "DB_PATH": str(Path(self.tmp.name) / "close.db"),
+               "TELEGRAM_BOT_TOKEN": "1:TEST", "TELEGRAM_CHAT_ID": "42", "PYTHONIOENCODING": "utf-8"}
+        run = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, timeout=60)
+        ended, out = time.time(), run.stdout.decode("utf-8", "replace")
+        self.assertEqual(run.returncode, 0, run.stderr.decode("utf-8", "replace")[-800:])
+        self.assertIn("TARAMA", out)
+        self.assertNotIn("MESAJ", out)
+        self.assertLess(ended - float(re.search(r"KAPAN ([\d.]+)", out)[1]), 4)
 
     def test_buttons_work_during_first_scan(self):
         """Polling dugme olaylarini ister, kapaliyken basilanlari atmaz ve ilk taramayi beklemez."""
