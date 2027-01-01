@@ -172,7 +172,7 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await asyncio.to_thread(notifier.send_job_alert, job, job_id, job)
         return
     try:
-        markup = notifier.job_buttons(job_id, job["status"], job["applied_at"])
+        markup = notifier.job_buttons(job_id, job["status"], job["applied_at"], job.get("url", ""))
         await query.edit_message_reply_markup(InlineKeyboardMarkup.de_json(markup, context.bot))
     except TelegramError as exc:  # Dugmeler zaten guncelse Telegram hata doner.
         logger.info("Düğmeler güncellenmedi: %s", exc)

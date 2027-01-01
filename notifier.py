@@ -11,8 +11,10 @@ ile yapılır (asyncio kullanılmaz).
 
 from html import escape
 import logging
+import re
 import time
 from datetime import datetime
+from urllib.parse import quote
 
 import requests
 
@@ -95,14 +97,20 @@ def day_text(value) -> str:
     return ".".join(reversed(deadline_day(value).split("-"))) if deadline_day(value) else ""
 
 
-def job_buttons(job_id: str, status: str = "", applied_at: str = "") -> dict:
-    """İlanın o anki durumuna göre basılabilecek düğmeler."""
-    rows = []
-    if status:
-        when = f" · {day_text(applied_at)}" if applied_at else ""
-        rows.append([{"text": STATUS_TEXT[status] + when, "callback_data": f"show:{job_id}"}])
-    rows.append([{"text": text, "callback_data": f"{action}:{job_id}"} for text, action in _CHOICES[status]])
-    return {"inline_keyboard": rows}
+def button_url(value) -> str:
+    """Düğmeye konabilecek adres. Telegram bozuk adresli düğmede mesajın tamamını reddeder; öyleyse boş döner."""
+    url = quote(str(value or "").strip(), safe="%/:?#[]@!$&'()*+,;=~")
+    return url if re.match(r"https?://[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?([/?#]|$)", url, re.I) else ""
+
+
+def job_buttons(job_id: str, status: str = "", applied_at: str = "", url: str = "") -> dict:
+    """İlanı açan düğme ve ilanın o anki durumuna göre basılabilecek düğmeler."""
+    link = [{"text": "İlanı aç", "url": button_url(url)}] if button_url(url) else []
+    choices = [{"text": text, "callback_data": f"{action}:{job_id}"} for text, action in _CHOICES[status]]
+    if not status:
+        return {"inline_keyboard": [link + choices]}
+    when = f" · {day_text(applied_at)}" if applied_at else ""
+    return {"inline_keyboard": [[{"text": STATUS_TEXT[status] + when, "callback_data": f"show:{job_id}"}] + link, choices]}
 
 
 def number_buttons(jobs: list[dict]) -> dict:
@@ -151,26 +159,27 @@ def send_job_alert(job: dict, job_id: str = "", saved: dict | None = None) -> bo
     Beklenen job anahtarları:
         title, company, location, source, url
     """
-    deadline = day_text(job.get("application_deadline"))
-    markup = job_buttons(job_id, *((saved["status"], saved["applied_at"]) if saved else ())) if job_id else None
-    kind = str(job.get("source", "")).lower()
-    source = {"linkedin": "LinkedIn", "kariyer": "Kariyer.net", "indeed": "Indeed", "company": "şirket sayfası",
-              "program": "program sayfası"}.get(kind, kind)
+    url = str(job.get("url") or "")
+    markup = job_buttons(job_id, *((saved["status"], saved["applied_at"]) if saved else ("", "")), url) if job_id else None
+    program = str(job.get("source", "")).lower() == "program"
+    title = str(job.get("title") or "Başlıksız ilan")
+    if program:
+        title = title.removesuffix(" — program sayfası değişti")
     place = ", ".join({normalize(part): part.strip() for part in reversed(_known(job.get("location")).split(","))}.values())
-    company = _known(job.get("company"))
-    where = " · ".join(filter(None, [_short(company, 80), _short(place, 80)]))
-    lines = [
-        "<i>Kayıtlı ilan</i>" if saved else "",
-        f"<b>{_short(job.get('title') or 'Başlıksız ilan', 200)}</b>",
-        where,
-        _short(job.get("experience"), 100),
-        f"Program: {_short(job['program'], 80)}" if job.get("program") and kind != "program" else "",
-        f"Son başvuru: <b>{deadline}</b>" if deadline else "",
-        f"<i>{_short(job['note'], 300)}</i>" if job.get("note") else "",
+    # "Deneyim:" satirinda ayni sozcuk yinelenmesin.
+    experience = str(job.get("experience") or "").replace("Deneyim şartı yazmıyor", "Şart yazmıyor").replace("1 yıl deneyim istiyor", "1 yıl istiyor")
+    rows = [
+        ("Şirket", _known(job.get("company")), 80),
+        ("Konum", place, 80),
+        ("Deneyim", experience, 100),
+        ("Program", "" if program else job.get("program"), 80),
+        ("Son başvuru", day_text(job.get("application_deadline")), 20),
+        ("Not", job.get("note"), 300),
     ]
-    # Kaynak adi baglantinin icinde durur; disarida yazilirsa Telegram "Kariyer.net"i ayri baglanti yapar.
-    text = ("\n".join(line for line in lines if line)
-            + f"\n\n<a href=\"{escape(str(job.get('url') or '#'), quote=True)}\">İlanı aç{f' ({escape(source)})' if source else ''}</a>")
+    text = (f"{'KAYITLI İLAN' if saved else 'PROGRAM SAYFASI DEĞİŞTİ' if program else 'YENİ İLAN'}\n<b>{_short(title, 200)}</b>\n\n"
+            + "\n".join(f"{name}: {_short(value, limit)}" for name, value, limit in rows if value))
+    if not (markup and button_url(url)):  # Dugmeye konamayan adres metinde kalir.
+        text += f'\n\n<a href="{escape(url or "#", quote=True)}">İlanı aç</a>'
 
     result = _send_message(text, reply_markup=markup)
     if result:

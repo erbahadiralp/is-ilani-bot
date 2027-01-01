@@ -88,7 +88,7 @@ class ApplicationTests(unittest.TestCase):
     @staticmethod
     def actions(markup):
         rows = markup["inline_keyboard"] if isinstance(markup, dict) else markup.to_dict()["inline_keyboard"]
-        return [b["callback_data"].split(":")[0] for row in rows for b in row]
+        return [b["callback_data"].split(":")[0] if "callback_data" in b else "url" for row in rows for b in row]
 
     def test_deadline_formats(self):
         for value, expected in (("2027-01-27", "2027-01-27"), ("15.01.2027", "2027-01-15"), ("5/1/2027", "2027-01-05"),
@@ -106,8 +106,9 @@ class ApplicationTests(unittest.TestCase):
         self.scheduler("deliver_pending")()
         self.assertEqual(len(self.sent), len(watchlist.LABELS) + 1)
         for message, label in zip(self.sent, [*watchlist.LABELS.values(), OPEN]):
-            self.assertIn(f"\n{label}\n", message["text"])
-            self.assertEqual(self.actions(message["reply_markup"]), ["applied", "skipped"])
+            self.assertIn("YENİ İLAN\n<b>İlan ", message["text"])
+            self.assertIn(f"\nDeneyim: {label.replace('Deneyim şartı', 'Şart').replace('yıl deneyim', 'yıl')}", message["text"])
+            self.assertEqual(self.actions(message["reply_markup"]), ["url", "applied", "skipped"])
         self.remind()
         self.assertEqual(len(self.sent), len(watchlist.LABELS) + 1)
         self.assertEqual(self.db.pending_alerts(), [])
@@ -116,10 +117,21 @@ class ApplicationTests(unittest.TestCase):
         job_id = self.add("a", deadline="2099-01-15")
         self.scheduler("deliver_pending")()
         self.assertEqual(len(self.sent), 1)
-        self.assertIn("Son başvuru: <b>15.01.2099</b>", self.sent[0]["text"])
-        self.assertEqual(self.actions(self.sent[0]["reply_markup"]), ["applied", "skipped"])
+        self.assertIn("Son başvuru: 15.01.2099", self.sent[0]["text"])
+        self.assertNotIn("<a ", self.sent[0]["text"])
+        self.assertEqual(self.actions(self.sent[0]["reply_markup"]), ["url", "applied", "skipped"])
+        self.assertEqual(self.sent[0]["reply_markup"]["inline_keyboard"][0][0]["url"], "https://example.com/a?a=1&b=2")
         for action in self.db.STATUS_CHANGES:  # Telegram siniri 64 bayt.
             self.assertLessEqual(len(f"{action}:{job_id}".encode()), 64)
+
+    def test_address_that_telegram_would_reject_stays_in_the_text(self):
+        for good in ("https://a.b.com/is?x=1&y=ş", "http://ik.firma.com.tr:8080/1", "https://example.com"):
+            self.assertTrue(self.notifier.button_url(good), good)
+        for bad in ("", None, "#", "javascript:alert(1)", "https://localhost/1", "https:///yol", "ftp://a.com", "https://a b.com/1"):
+            self.assertEqual(self.notifier.button_url(bad), "", bad)
+        self.notifier.send_job_alert({"title": "X", "url": "https://localhost/1"}, "id1")
+        self.assertIn('<a href="https://localhost/1">İlanı aç</a>', self.sent[0]["text"])
+        self.assertEqual(self.actions(self.sent[0]["reply_markup"]), ["applied", "skipped"])
 
     def test_every_button_has_a_handler(self):
         for status, choices in self.notifier._CHOICES.items():
@@ -136,7 +148,8 @@ class ApplicationTests(unittest.TestCase):
             job = self.db.get_job(job_id)
             self.assertEqual((job["status"], job["replied"]), (status, replied), action)
             shown = self.actions(query.edit_message_reply_markup.call_args.args[0])
-            self.assertEqual(shown, self.actions(self.notifier.job_buttons(job_id, status)), action)
+            self.assertEqual(shown, self.actions(self.notifier.job_buttons(job_id, status, url=job["url"])), action)
+            self.assertIn("url", shown)  # Isaretlenen ilanin baglantisi kaybolmaz.
         self.assertEqual(job["applied_at"], "")
 
     def test_stale_button_cannot_overwrite_and_foreign_chat_is_ignored(self):
@@ -180,9 +193,9 @@ class ApplicationTests(unittest.TestCase):
         self.remind(days=1)
         self.assertEqual(len(self.sent), 4)
         self.press("open:" + ids[0])
-        for part in ("Kayıtlı ilan", "Test &amp; Co · İstanbul", "https://example.com/d00?a=1&amp;b=2"):
+        for part in ("KAYITLI İLAN", "Şirket: Test &amp; Co\nKonum: İstanbul"):
             self.assertIn(part, self.sent[-1]["text"])
-        self.assertEqual(self.actions(self.sent[-1]["reply_markup"]), ["applied", "skipped"])
+        self.assertEqual(self.actions(self.sent[-1]["reply_markup"]), ["url", "applied", "skipped"])
 
     def test_failed_reminder_is_retried_without_repeating_sent_part(self):
         ids = [self.add(f"d{n:02}", deadline=(TODAY + timedelta(days=2)).isoformat(), sent=True) for n in range(12)]
@@ -312,8 +325,8 @@ class ApplicationTests(unittest.TestCase):
         self.assertFalse(self.db.save_job(renamed))  # Adresi degisen ayni ilan tekrar bildirilmez.
         self.scheduler("deliver_pending")()
         self.assertIn("Şartları okunmadı", self.sent[0]["text"])
-        self.assertIn("</b>\n" + jobs[0]["company"] + "\n", self.sent[0]["text"])  # Bilinmeyen alan mesajda yer kaplamaz.
-        self.assertNotIn("Kariyer.net", self.sent[0]["text"].split("<a href")[0])
+        self.assertNotIn("Konum", self.sent[0]["text"])  # Bilinmeyen alan mesajda yer kaplamaz.
+        self.assertNotIn("Kariyer.net", self.sent[0]["text"])
 
     def test_messages_have_no_emoji_even_for_old_records(self):
         old = {"title": "🚀 Junior Dev", "company": "A", "location": "İzmir", "source": "company", "url": "https://example.com/🚀",
@@ -322,9 +335,9 @@ class ApplicationTests(unittest.TestCase):
         self.assertEqual(self.db.pending_alerts()[0][1]["experience"], STUDENT)
         self.scheduler("deliver_pending")()
         sent = self.sent[0]
-        self.assertIn("<b>Junior Dev</b>\nA · İzmir\n", sent["text"])
-        self.assertIn("https://example.com/🚀", sent["text"])
-        self.assertIsNone(watchlist.EMOJI.search(sent["text"].replace("com/🚀", "") + str(sent["reply_markup"])))
+        self.assertIn("<b>Junior Dev</b>\n\nŞirket: A\nKonum: İzmir\n", sent["text"])
+        self.assertEqual(sent["reply_markup"]["inline_keyboard"][0][0]["url"], "https://example.com/%F0%9F%9A%80")
+        self.assertIsNone(watchlist.EMOJI.search(sent["text"] + str(sent["reply_markup"])))
         for name in ("notifier.py", "bot.py", "scheduler.py"):
             self.assertIsNone(watchlist.EMOJI.search((ROOT / name).read_text(encoding="utf-8")), name)
 

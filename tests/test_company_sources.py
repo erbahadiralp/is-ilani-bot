@@ -265,7 +265,7 @@ class CompanySourcesTests(unittest.TestCase):
         job = self.scraper._job(self.company, "Software Intern", "https://example.com/1", "İstanbul")
         with patch.object(notifier, "_send_message", return_value=True) as send, patch.object(notifier.time, "sleep"):
             notifier.send_job_alert(job)
-            self.assertIn("\nStaj\n", send.call_args.args[0])
+            self.assertIn("\nDeneyim: Staj", send.call_args.args[0])
             # Eski kuyruktaki etiketsiz kayitlar da gonderilebilmeli.
             notifier.send_job_alert({k: v for k, v in job.items() if k != "experience"})
             self.assertNotIn("Staj", send.call_args.args[0])

@@ -210,7 +210,7 @@ Seçili içerik ve başvuru linkleri normalize edilip SHA-256 özeti alınır. M
 
 İlk başarılı okuma sessiz başlangıç kaydıdır. Sonraki farklı özet, DB içinde durum ve bildirim olayıyla atomik kaydedilir. Hatalı okuma eski sağlıklı durumu silmez. A → B → A geçişi tekrar olay üretebilir.
 
-Mesajın başlığı "program sayfası değişti" der; kesin başvuru açılışı demek değildir. Kapanış, tarih veya koşul değişikliği de olabilir. İlk kurulumda zaten açık program yalnız bu monitörden açılış bildirimi üretmez. Bimser/Figopara'nın mevcut açık boş durumları doğrulanmıştır.
+Mesajın üstünde "PROGRAM SAYFASI DEĞİŞTİ" yazar; kesin başvuru açılışı demek değildir. Kapanış, tarih veya koşul değişikliği de olabilir. İlk kurulumda zaten açık program yalnız bu monitörden açılış bildirimi üretmez. Bimser/Figopara'nın mevcut açık boş durumları doğrulanmıştır.
 
 ## 11. Kariyer.net
 
@@ -236,7 +236,7 @@ Hız İş Habercisi teslim sıklığına bağlıdır; bot e-posta gelmeden ilan�
 
 Yeni ilan `notified=0` ve JSON payload ile SQLite'a yazılır. Telegram başarısından sonra bildirilmiş yapılır; hatada kuyrukta kalır. Teslim döngüsü ilk başarısız mesajda durur, sonraki mesajlar gecikebilir.
 
-Bütün ilanlar etiketi ne olursa olsun bulunduğu anda ayrı mesajla gider. `run_reminders` günde bir, önce son başvurusuna 3 gün kalan işaretlenmemiş ilanları (yalnız öğrencilere açık stajlar hariç), sonra 14 gündür dönüş gelmeyen başvuruları birer kez hatırlatır. Gönderilen her mesajın ilanları hemen işaretlendiği için yarım kalan hatırlatma baştan tekrarlanmaz.
+Bütün ilanlar etiketi ne olursa olsun bulunduğu anda ayrı mesajla gider. Mesajda yalnız bilinen alanlar etiketli satırlarla yazılır; ilanın adresi "İlanı aç" düğmesindedir, düğmeye konamayacak kadar bozuk adres metinde bağlantı olarak kalır. `run_reminders` günde bir, önce son başvurusuna 3 gün kalan işaretlenmemiş ilanları (yalnız öğrencilere açık stajlar hariç), sonra 14 gündür dönüş gelmeyen başvuruları birer kez hatırlatır. Gönderilen her mesajın ilanları hemen işaretlendiği için yarım kalan hatırlatma baştan tekrarlanmaz.
 
 Başvuru durumu `jobs` tablosundadır: `status` (applied, reply, rejected, skipped), `applied_at`, `replied`. Düğmeler `database.STATUS_CHANGES` tablosundaki geçişleri yapar; ilanın güncel durumuna uymayan eski bir düğme kaydı değiştirmez. Düğmeler ve `/basvurular` yalnız `TELEGRAM_CHAT_ID` sohbetinde çalışır. Durumu işaretlenmiş kayıtlar DB temizliğinde silinmez.
 
